@@ -262,3 +262,11 @@ table.data tr.clickable:hover { background: #f1f5ff; }
   .two-col { grid-template-columns: 1fr; }
   main { padding: 0 12px 40px; }
 }
+
+.navlinks { display: flex; gap: 3px; background: #eef2ff; border-radius: 99px; padding: 3px; }
+.navlink {
+  color: #3730a3; text-decoration: none; font-size: 13px;
+  padding: 2px 10px; border-radius: 99px; white-space: nowrap;
+}
+.navlink:hover { background: #dbe4ff; }
+.navlink.active { background: var(--accent); color: #fff; font-weight: 600; }

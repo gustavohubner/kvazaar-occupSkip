@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V-PCC final — qualidade, bitrate e tempo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>V-PCC final — qualidade, bitrate e tempo</h1>
+    <p class="subtitle" id="subtitle">Carregando dados…</p>
+  </div>
+  <div class="top-right">
+    <nav class="navlinks" aria-label="Navegação entre resultados">
+      <a class="navlink" href="../">kvazaar</a>
+      <a class="navlink active" href="./" aria-current="page">V-PCC</a>
+    </nav>
+    <span class="badge" id="badge-cells"></span>
+    <span class="badge" id="badge-frames"></span>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="Filtros">
+    <div class="aside-head">Filtros <button id="reset-all" class="link-btn">resetar</button></div>
+
+    <fieldset>
+      <legend>Sequências <span class="mini" id="seq-count"></span></legend>
+      <div class="chips" id="seq-chips"></div>
+      <div class="chip-actions">
+        <button class="link-btn" id="seq-all">todas</button>
+        <button class="link-btn" id="seq-none">nenhuma</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Configurações <span class="mini" id="cfg-count"></span></legend>
+      <div class="chips" id="cfg-chips"></div>
+      <div class="chip-actions">
+        <button class="link-btn" id="cfg-all">todas</button>
+        <button class="link-btn" id="cfg-none">nenhuma</button>
+      </div>
+      <p class="hint">o baseline de cada fork entra automaticamente</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Taxas <span class="mini" id="rate-count"></span></legend>
+      <div class="chips" id="rate-chips"></div>
+      <div class="chip-actions">
+        <button class="link-btn" id="rate-all">todas</button>
+        <button class="link-btn" id="rate-none">nenhuma</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Eixo e métrica</legend>
+      <label>Eixo de taxa</label><div class="seg" id="seg-rate"></div>
+      <label>Qualidade</label><div class="seg" id="seg-metric"></div>
+      <label class="check"><input type="checkbox" id="rd-labels" checked> rotular R1…R5</label>
+    </fieldset>
+  </aside>
+
+  <main>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button class="tab active" data-tab="rd" role="tab">Curvas RD</button>
+      <button class="tab" data-tab="bd" role="tab">BD-rate</button>
+      <button class="tab" data-tab="time" role="tab">Tempos</button>
+      <button class="tab" data-tab="tables" role="tab">Tabelas</button>
+      <button class="tab" data-tab="about" role="tab">Sobre</button>
+    </nav>
+
+    <!-- ============================ RD ============================ -->
+    <section class="panel active" id="panel-rd">
+      <div class="panel-head">
+        <div>
+          <h2>Curvas taxa–qualidade</h2>
+          <p class="hint" id="rd-hint"></p>
+        </div>
+      </div>
+      <div class="chart-card">
+        <svg id="rd-svg" viewBox="0 0 980 560" role="img" aria-label="Curvas RD"></svg>
+      </div>
+      <div class="legend" id="rd-legend"></div>
+      <div class="two-col">
+        <div class="card">
+          <h3>Pontos por taxa</h3>
+          <div class="scroll"><table id="rd-points-table" class="data"></table></div>
+        </div>
+        <div class="card">
+          <h3>Delta contra o baseline da mesma configuração</h3>
+          <div class="scroll"><table id="rd-delta-table" class="data"></table></div>
+          <p class="hint">Taxa em Δ%; PSNR em ΔdB agregado por SSE; PCQM em Δ absoluto.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ BD ============================ -->
+    <section class="panel" id="panel-bd">
+      <div class="panel-head">
+        <div>
+          <h2>BD-rate calculado no navegador</h2>
+          <p class="hint" id="bd-hint"></p>
+        </div>
+        <div class="tools">
+          <span class="hint">Agregar</span>
+          <select id="bd-agg">
+            <option value="mean">média das sequências</option>
+            <option value="seq">por sequência</option>
+          </select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3 id="bd-title"></h3>
+          <span class="hint">Negativo = o fork gasta menos bits para a mesma qualidade.</span>
+        </div>
+        <svg id="bd-svg" viewBox="0 0 980 420" role="img" aria-label="BD-rate por configuração"></svg>
+        <div class="legend" id="bd-legend"></div>
+      </div>
+      <div class="card">
+        <h3>Tabela de BD-rate (%)</h3>
+        <div class="scroll"><table id="bd-table" class="data"></table></div>
+        <button class="btn" id="bd-export">Exportar CSV</button>
+      </div>
+      <div class="card">
+        <h3>Todas as combinações — média das sequências</h3>
+        <div class="scroll"><table id="bd-all-table" class="data"></table></div>
+        <p class="hint">Geom usa GVD, Attr usa AVD, Total usa o `.vpcc` inteiro (inclui OVD). PCQM sempre com o total.</p>
+      </div>
+    </section>
+
+    <!-- =========================== TIME =========================== -->
+    <section class="panel" id="panel-time">
+      <div class="panel-head">
+        <div><h2>Tempo de codificação</h2><p class="hint" id="time-hint"></p></div>
+        <div class="tools">
+          <label>Tempo</label>
+          <div class="seg" id="seg-time-field"></div>
+          <select id="time-seq"></select>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Tempo médio por taxa (10 repetições)</h3>
+        <svg id="time-svg" viewBox="0 0 980 420" role="img" aria-label="Tempo por taxa"></svg>
+        <div class="legend" id="time-legend"></div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h3>Repetições de uma célula</h3>
+            <div class="tools">
+              <select id="rep-cfg"></select>
+              <select id="rep-seq"></select>
+              <select id="rep-rate"></select>
+            </div>
+          </div>
+          <svg id="rep-svg" viewBox="0 0 560 280" role="img" aria-label="Tempos por repetição"></svg>
+        </div>
+        <div class="card">
+          <h3>Estatísticas da célula</h3>
+          <table id="rep-stats" class="data"></table>
+          <p class="hint">As 10 repetições produzem bitstreams byte-idênticos; só o tempo varia.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Delta de tempo contra o baseline</h3>
+        <div class="scroll"><table id="time-delta-table" class="data"></table></div>
+      </div>
+    </section>
+
+    <!-- ========================== TABLES ========================== -->
+    <section class="panel" id="panel-tables">
+      <div class="panel-head">
+        <div><h2>Células brutas</h2><p class="hint">225 linhas, uma por configuração × sequência × taxa. Colunas ordenáveis.</p></div>
+        <div class="tools">
+          <input type="search" id="cell-search" placeholder="filtrar texto…">
+          <select id="cell-page-size"><option>50</option><option>100</option><option>225</option></select>
+          <button class="btn" id="cells-export">Exportar CSV</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="scroll"><table id="cells-table" class="data"></table></div>
+        <div class="pager">
+          <button class="btn" id="cells-prev">← anterior</button>
+          <span id="cells-page-info"></span>
+          <button class="btn" id="cells-next">próxima →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================== ABOUT ========================== -->
+    <section class="panel" id="panel-about">
+      <div class="panel-head"><div><h2>Metodologia e proveniência</h2></div></div>
+      <div id="about-content" class="notes"></div>
+    </section>
+  </main>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
