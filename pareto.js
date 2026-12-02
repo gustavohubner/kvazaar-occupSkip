@@ -358,7 +358,7 @@ function efficiencyOf(c, lambda) {
 function fmtEfficiency(e) {
   if (e === null || e === undefined) return '—';
   if (!isFinite(e)) return e > 0 ? '∞' : '−∞';
-  return e.toFixed(2).replace('.', ',');
+  return e.toFixed(2);
 }
 function select(res, requireCI, lambda) {
   var lam = typeof lambda === 'number' && isFinite(lambda) ?
@@ -396,11 +396,11 @@ function select(res, requireCI, lambda) {
       });
     }
   }
-  var rule = 'maior E = T% − ' + String(lam).replace('.', ',') +
-    '·BD% na frente de Pareto, com T% > 0' +
-    (requireCI ? ' e IC95% do tempo > 0' : '') +
-    '; base tem E = 0 e so troca se outra tiver E > 0;' +
-    ' BD% < 0 aumenta E, BD% > 0 reduz E';
+  var rule = 'maximize E = T% − ' + String(lam) +
+    '·BD% on the Pareto frontier, with T% > 0' +
+    (requireCI ? ' and time 95% CI > 0' : '') +
+    '; baseline has E = 0 and is replaced only if another configuration has E > 0;' +
+    ' BD% < 0 increases E, BD% > 0 decreases E';
   return {
     cell: res.cell, base: res.base, configs: configs, front: res.front,
     requireCI: requireCI, lambda: lam,

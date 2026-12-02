@@ -4,7 +4,7 @@
 'use strict';
 
 var D = window.RD_DATA;
-if (!D) { document.body.textContent = 'data.js não carregou.'; return; }
+if (!D) { document.body.textContent = 'Could not load data.js.'; return; }
 var PARETO = window.PARETO;
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -14,7 +14,7 @@ var MODES = ['ra', 'ai'];
 var PLANES = ['geometry', 'attribute'];
 var RATES = Object.keys(D.axes.rates);
 var REGIONS = [
-  ['y', 'Y global'], ['occupied_y', 'Y ocupado'], ['empty_y', 'Y vazio']
+  ['y', 'Global Y'], ['occupied_y', 'Occupied Y'], ['empty_y', 'Empty Y']
 ];
 var REGION_NAME = {};
 REGIONS.forEach(function (p) { REGION_NAME[p[0]] = p[1]; });
@@ -38,11 +38,11 @@ SPEEDS.forEach(function (sp) {
 });
 var METRIC_COLS = {
   bits: {key: 'pctBytes', label: 'bits', suffix: '%', psnr: false},
-  psnr_occ: {key: 'dbOcc', label: 'PSNR occ', suffix: ' dB', psnr: true},
+  psnr_occ: {key: 'dbOcc', label: 'Occupied PSNR', suffix: ' dB', psnr: true},
   psnr_y: {key: 'dbY', label: 'PSNR Y', suffix: ' dB', psnr: true},
-  psnr_empty: {key: 'dbEmpty', label: 'PSNR vazio', suffix: ' dB', psnr: true},
-  user: {key: 'pctUser', label: 'tempo user', suffix: '%', psnr: false},
-  wall: {key: 'pctWall', label: 'tempo wall', suffix: '%', psnr: false}
+  psnr_empty: {key: 'dbEmpty', label: 'Empty PSNR', suffix: ' dB', psnr: true},
+  user: {key: 'pctUser', label: 'User time', suffix: '%', psnr: false},
+  wall: {key: 'pctWall', label: 'Wall time', suffix: '%', psnr: false}
 };
 
 var ALL_CELLS = D.cells;
@@ -139,7 +139,7 @@ function markerNode(shape, cx, cy, r, color, anim, parent) {
 }
 function fmt(v, nd) {
   if (!isFinite(v)) return '—';
-  return Number(v).toLocaleString('pt-BR', {
+  return Number(v).toLocaleString('en-US', {
     minimumFractionDigits: nd, maximumFractionDigits: nd
   });
 }
@@ -149,9 +149,10 @@ var TWEEN_MS = 500;
 var REDUCE_MOTION = window.matchMedia &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var tweenPrev = {}, tweenRuns = {};
-var NUM_RE = /(^|[^A-Za-zÀ-ÿ\d])([-+]?\d{1,3}(?:\.\d{3})+(?:,\d+)?|[-+]?\d+(?:,\d+)?)(?=$|[^A-Za-zÀ-ÿ\d])/;
+var renderedViews = {};
+var NUM_RE = /(^|[^A-Za-zÀ-ÿ\d])([-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?))(?=$|[^A-Za-zÀ-ÿ\d])/;
 
-function parseNum(s) { return Number(s.replace(/\./g, '').replace(',', '.')); }
+function parseNum(s) { return Number(s.replace(/,/g, '')); }
 function tokenParts(text) {
   var re = new RegExp(NUM_RE.source, 'g'), m, out = [];
   while ((m = re.exec(text)) !== null) {
@@ -164,8 +165,8 @@ function tokenParts(text) {
   return out;
 }
 function formatToken(v, sample) {
-  var comma = sample.indexOf(',');
-  var dec = comma < 0 ? 0 : sample.length - comma - 1;
+  var dot = sample.indexOf('.');
+  var dec = dot < 0 ? 0 : sample.length - dot - 1;
   var s = fmt(v, dec);
   if (sample.charAt(0) === '+' && v >= 0 && s.charAt(0) !== '+') s = '+' + s;
   return s;
@@ -582,7 +583,7 @@ function initControls() {
     return x === 'bitrate' ? 'Mb/s' : 'bytes';
   });
   makeSeg('seg-time-ymode', ['absolute', 'delta'], 'timeYMode', function (y) {
-    return y === 'absolute' ? 'tempo (s)' : 'Δ% vs base';
+    return y === 'absolute' ? 'Time (s)' : 'Δ% vs. baseline';
   });
   makeSeg('seg-time-field', ['user', 'wall'], 'timeField');
   makeChips('seq-chips', SEQS, 'seqs', false);
@@ -640,7 +641,7 @@ function initControls() {
   };
 
   fillSelect(document.getElementById('time-seq'), ['avg'].concat(SEQS), 'avg',
-    function (v) { return v === 'avg' ? 'média das selecionadas' : v; });
+    function (v) { return v === 'avg' ? 'Average of selected' : v; });
   document.getElementById('time-seq').onchange = function (e) {
     state.timeSeq = e.target.value; render(); };
   document.getElementById('rd-labels').onchange = function (e) {
@@ -694,7 +695,7 @@ function initControls() {
     state.paretoLambda = v; render();
   };
   document.getElementById('pareto-lambda').onchange = function (e) {
-    e.target.value = String(state.paretoLambda).replace('.', ',');
+    e.target.value = String(state.paretoLambda);
   };
   document.getElementById('pareto-ci').onchange = function (e) {
     state.paretoCI = e.target.checked; render(); };
@@ -757,9 +758,9 @@ function rdBasePoint(fill, rate) {
 }
 function rdTooltip(cfg, fill, p) {
   var b = cfg === 'base' ? null : rdBasePoint(fill, p.rate);
-  var scope = activeSeqs().length + ' seq · ' + fillLabel(fill);
+  var scope = activeSeqs().length + ' sequences · ' + fillLabel(fill);
   var s = '<div class="tt-title">' + esc(cfgLabel(cfg)) + '</div>';
-  s += 'taxa ' + p.rate.toUpperCase() + ' · ' + scope + '<br>';
+  s += 'Rate ' + p.rate.toUpperCase() + ' · ' + scope + '<br>';
   s += 'X: <b>' + fmt(p.x, 3) + '</b> ' +
        (state.xmetric === 'bytes' ? 'bytes' : 'Mb/s') + '<br>';
   s += REGION_NAME[state.region] + ': <b>' + fmt(p.y, 3) + '</b> dB<br>';
@@ -767,7 +768,7 @@ function rdTooltip(cfg, fill, p) {
     s += 'Δbits: <b>' + fmt(pct(p.x, b.x), 2) + '%</b> · ' +
          'ΔPSNR: <b>' + fmt(p.y - b.y, 3) + '</b> dB<br>';
   }
-  s += 'média ' + fmt(mean(p.rows.map(function (c) {
+  s += 'Mean ' + fmt(mean(p.rows.map(function (c) {
     return c.time_s.user.median; })), 2) + ' s user';
   return s;
 }
@@ -820,8 +821,8 @@ function renderRD() {
     s.pts.forEach(function (p) { xs.push(p.x); ys.push(p.y); });
   });
   if (!xs.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para os filtros atuais.', 'axis-label', 'middle');
-    document.getElementById('rd-hint').textContent = 'Ajuste os filtros.';
+    svgText(svg, W / 2, H / 2, 'No data for the current filters.', 'axis-label', 'middle');
+    document.getElementById('rd-hint').textContent = 'Adjust the filters.';
     clear(document.getElementById('rd-legend'));
     clear(document.getElementById('rd-points-table'));
     clear(document.getElementById('rd-delta-table'));
@@ -845,8 +846,8 @@ function renderRD() {
   el('line', {x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, 'class': 'axis'}, svg);
   el('line', {x1: m.l, x2: m.l, y1: m.t, y2: H - m.b, 'class': 'axis'}, svg);
   svgText(svg, (m.l + W - m.r) / 2, H - 18,
-    state.xmetric === 'bytes' ? 'Bytes por encode (média)' :
-      'Bitrate (Mb/s, 25 fps, média)', 'axis-label', 'middle');
+    state.xmetric === 'bytes' ? 'Bytes per encode (average)' :
+      'Bitrate (Mb/s, 25 fps, average)', 'axis-label', 'middle');
   var yl = svgText(svg, 17, (m.t + H - m.b) / 2,
     REGION_NAME[state.region] + ' (dB)', 'axis-label', 'middle');
   yl.setAttribute('transform', 'rotate(-90 17 ' + ((m.t + H - m.b) / 2) + ')');
@@ -877,19 +878,19 @@ function renderRD() {
 
   renderSeriesLegend('rd-legend');
 
-  var scope = 'média de ' + activeSeqs().length + ' seq';
+  var scope = 'average across ' + activeSeqs().length + ' sequences';
   document.getElementById('rd-hint').textContent =
     state.speed.toUpperCase() + ' · ' + state.mode.toUpperCase() + ' · ' +
     state.plane + ' · ' + scope + ' · ' + REGION_NAME[state.region] +
     ' · ' + activeFills().length + '/' + FILL_METHODS.length +
-    ' preenchimentos (forma = método)';
+    ' filling methods (shape = method)';
 
   var t1 = document.getElementById('rd-points-table');
   clear(t1);
   var h1 = document.createElement('thead');
   var b1 = document.createElement('tbody');
   var head = document.createElement('tr');
-  head.innerHTML = '<th>taxa</th>' + cfgList.map(function (c) {
+  head.innerHTML = '<th>Rate</th>' + cfgList.map(function (c) {
     return '<th>' + esc(c) + '</th>'; }).join('');
   h1.appendChild(head); t1.appendChild(h1); t1.appendChild(b1);
   RATES.forEach(function (rate) {
@@ -910,7 +911,7 @@ function renderRD() {
   var h2 = document.createElement('thead');
   var b2 = document.createElement('tbody');
   var row2 = document.createElement('tr');
-  row2.innerHTML = '<th>taxa</th>' + other.map(function (c) {
+  row2.innerHTML = '<th>Rate</th>' + other.map(function (c) {
     return '<th>' + esc(c) + '</th>'; }).join('');
   h2.appendChild(row2); t2.appendChild(h2); t2.appendChild(b2);
   RATES.forEach(function (rate) {
@@ -955,7 +956,7 @@ function renderOverview() {
   var thead = document.createElement('thead');
   var tbody = document.createElement('tbody');
   var tr = document.createElement('tr');
-  tr.innerHTML = '<th>config</th>' + GROUPS.map(function (g, i) {
+  tr.innerHTML = '<th>Configuration</th>' + GROUPS.map(function (g, i) {
     return '<th data-g="' + i + '" title="' + esc(g.speed + '/' + g.mode + '/' + g.plane) +
       '">' + g.short + '</th>'; }).join('');
   thead.appendChild(tr);
@@ -992,7 +993,7 @@ function renderOverview() {
     if (a) pts.push({cfg: cfg, x: a.pctBytes, y: a.dbOcc, t: a.pctUser, a: a});
   });
   if (!pts.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para os filtros atuais.', 'axis-label', 'middle');
+    svgText(svg, W / 2, H / 2, 'No data for the current filters.', 'axis-label', 'middle');
   } else {
     var dx = domain(pts.map(function (p) { return p.x; }).concat([0]));
     var dy = domain(pts.map(function (p) { return p.y; }).concat([0]), 0.15);
@@ -1011,7 +1012,7 @@ function renderOverview() {
     el('line', {x1: sx(0), x2: sx(0), y1: m.t, y2: H - m.b, 'class': 'zero'}, svg);
     el('line', {x1: m.l, x2: W - m.r, y1: sy(0), y2: sy(0), 'class': 'zero'}, svg);
     svgText(svg, (m.l + W - m.r) / 2, H - 16, 'Δ bits (%)', 'axis-label', 'middle');
-    svgText(svg, 16, (m.t + H - m.b) / 2, 'Δ PSNR ocupado (dB)', 'axis-label', 'middle')
+    svgText(svg, 16, (m.t + H - m.b) / 2, 'Δ Occupied PSNR (dB)', 'axis-label', 'middle')
       .setAttribute('transform', 'rotate(-90 16 ' + ((m.t + H - m.b) / 2) + ')');
     var placed = [];
     pts.forEach(function (p) {
@@ -1025,7 +1026,7 @@ function renderOverview() {
         'Δbits: <b>' + fmt(p.x, 2) + '%</b><br>' +
         'ΔPSNR occ: <b>' + fmt(p.y, 3) + ' dB</b><br>' +
         'ΔPSNR Y: ' + fmt(p.a.dbY, 3) + ' dB<br>' +
-        'ΔPSNR vazio: ' + fmt(p.a.dbEmpty, 3) + ' dB<br>' +
+        'ΔEmpty PSNR: ' + fmt(p.a.dbEmpty, 3) + ' dB<br>' +
         'Δuser: <b>' + fmt(p.t, 2) + '%</b> · Δwall: ' +
         fmt(p.a.pctWall, 2) + '%');
       // Evita que rótulos de pontos próximos se sobreponham.
@@ -1048,7 +1049,7 @@ function renderOverview() {
   var rows = cfgs.filter(function (c) { return c !== 'base'; }).map(function (c) {
     return aggregate(c, currentGroup(), seqs, rates, 'vs_base');
   }).filter(Boolean);
-  if (!rows.length) { notes.textContent = 'Sem dados para os filtros atuais.'; }
+  if (!rows.length) { notes.textContent = 'No data for the current filters.'; }
   else {
     var fastest = rows.slice().sort(function (a, b) { return a.pctUser - b.pctUser; })[0];
     var cheapest = rows.slice().sort(function (a, b) { return a.pctBytes - b.pctBytes; })[0];
@@ -1056,10 +1057,10 @@ function renderOverview() {
     var emptiest = rows.slice().sort(function (a, b) {
       return b.dbEmpty - a.dbEmpty; })[0];
     [
-      ['Menor tempo', fastest.cfg, fmt(fastest.pctUser, 1) + '% user'],
-      ['Menos bits', cheapest.cfg, fmt(cheapest.pctBytes, 1) + '% bits'],
-      ['Melhor PSNR ocupado', safest.cfg, fmt(safest.dbOcc, 3) + ' dB'],
-      ['Melhor PSNR vazio', emptiest.cfg, fmt(emptiest.dbEmpty, 3) + ' dB']
+      ['Fastest', fastest.cfg, fmt(fastest.pctUser, 1) + '% user'],
+      ['Fewest bits', cheapest.cfg, fmt(cheapest.pctBytes, 1) + '% bits'],
+      ['Best occupied PSNR', safest.cfg, fmt(safest.dbOcc, 3) + ' dB'],
+      ['Best empty PSNR', emptiest.cfg, fmt(emptiest.dbEmpty, 3) + ' dB']
     ].forEach(function (n) {
       var d = document.createElement('div');
       d.innerHTML = n[0] + ': <b>' + esc(n[1]) + '</b> — ' + esc(n[2]) +
@@ -1111,11 +1112,11 @@ function renderAggTable() {
   var table = document.getElementById('agg-table');
   clear(table);
   var cols = [
-    {key: 'cfg', label: 'config'}, {key: 'ref', label: 'ref'},
-    {key: 'n', label: 'n'}, {key: 'bytesMean', label: 'bytes médios'},
+    {key: 'cfg', label: 'Configuration'}, {key: 'ref', label: 'Reference'},
+    {key: 'n', label: 'n'}, {key: 'bytesMean', label: 'Mean bytes'},
     {key: 'bitrateMean', label: 'Mb/s'}, {key: 'pctBytes', label: 'Δbits %'},
-    {key: 'dbY', label: 'ΔPSNR Y dB'}, {key: 'dbOcc', label: 'ΔPSNR occ dB'},
-    {key: 'dbEmpty', label: 'ΔPSNR vazio dB'},
+    {key: 'dbY', label: 'ΔPSNR Y dB'}, {key: 'dbOcc', label: 'ΔOccupied PSNR dB'},
+    {key: 'dbEmpty', label: 'ΔEmpty PSNR dB'},
     {key: 'pctUser', label: 'Δuser %'}, {key: 'pctWall', label: 'Δwall %'}
   ];
   var getters = {
@@ -1197,12 +1198,12 @@ function filteredCells() {
   return out;
 }
 var CELL_COLS = [
-  {key: 'config', label: 'config'}, {key: 'seq', label: 'seq'},
-  {key: 'rate', label: 'taxa'}, {key: 'bytes', label: 'bytes'},
+  {key: 'config', label: 'Configuration'}, {key: 'seq', label: 'Sequence'},
+  {key: 'rate', label: 'Rate'}, {key: 'bytes', label: 'Bytes'},
   {key: 'bitrate', label: 'Mb/s'}, {key: 'y', label: 'PSNR Y'},
-  {key: 'occ', label: 'PSNR occ'}, {key: 'empty', label: 'PSNR vazio'},
-  {key: 'user', label: 'med user s'}, {key: 'wall', label: 'med wall s'},
-  {key: 'dbits', label: 'Δbits %'}, {key: 'docc', label: 'Δocc dB'},
+  {key: 'occ', label: 'Occupied PSNR'}, {key: 'empty', label: 'Empty PSNR'},
+  {key: 'user', label: 'Median user time (s)'}, {key: 'wall', label: 'Median wall time (s)'},
+  {key: 'dbits', label: 'Δbits %'}, {key: 'docc', label: 'Δoccupied dB'},
   {key: 'duser', label: 'Δuser %'}
 ];
 var CELL_GET = {
@@ -1250,7 +1251,7 @@ function renderCellsTable() {
     body.appendChild(tr);
   });
   document.getElementById('cells-page-info').textContent =
-    rows.length + ' linhas · página ' + (state.cellPage + 1) + '/' + pages;
+    rows.length + ' rows · page ' + (state.cellPage + 1) + '/' + pages;
 }
 function downloadCSV(name, header, rows) {
   var q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
@@ -1296,7 +1297,7 @@ function renderTime() {
     return aggregate(cfg, currentGroup(), activeSeqs(), activeRates(), state.aggCompare);
   }).filter(Boolean);
   if (!rows.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para os filtros atuais.', 'axis-label', 'middle');
+    svgText(svg, W / 2, H / 2, 'No data for the current filters.', 'axis-label', 'middle');
     document.getElementById('time-hint').textContent = '';
   } else {
     // Escala fixa para poder comparar grupos (geometry/attribute, slow/fast).
@@ -1309,8 +1310,8 @@ function renderTime() {
       svgText(svg, x, H - m.b + 16, fmt(v, 0) + '%', 'tick-text', 'middle');
     });
     el('line', {x1: sx(0), x2: sx(0), y1: m.t, y2: H - m.b, 'class': 'zero'}, svg);
-    svgText(svg, (m.l + W - m.r) / 2, H - 12, 'Δ tempo contra ' +
-      (state.aggCompare === 'vs_same_depth' ? 'o dN (qp25)' : 'base') +
+    svgText(svg, (m.l + W - m.r) / 2, H - 12, 'Δ time vs. ' +
+      (state.aggCompare === 'vs_same_depth' ? 'dN (qp25)' : 'baseline') +
       ' (%)', 'axis-label', 'middle');
     svgText(svg, m.l - 8, m.t - 12, 'user', 'series-label', 'end');
     svgText(svg, m.l + 44, m.t - 12, 'wall', 'series-label', 'end');
@@ -1328,16 +1329,16 @@ function renderTime() {
         rect.style.cursor = 'pointer';
         bindTip(rect, '<div class="tt-title">' + esc(cfgLabel(a.cfg)) + '</div>' +
           b[0] + ': <b>' + fmt(v, 2) + '%</b>' +
-          (v < -50 || v > 25 ? ' (fora da escala)' : '') + '<br>' +
-          'user med: ' + fmt(a.userMedian, 2) + ' s · wall med: ' + fmt(a.wallMedian, 2) + ' s');
+          (v < -50 || v > 25 ? ' (outside scale)' : '') + '<br>' +
+          'Median user: ' + fmt(a.userMedian, 2) + ' s · median wall: ' + fmt(a.wallMedian, 2) + ' s');
       });
     });
   }
   document.getElementById('time-hint').textContent =
     state.speed.toUpperCase() + ' · ' + state.mode.toUpperCase() + ' · ' +
-    state.plane + ' · ' + activeSeqs().length + ' sequências · ' +
-    activeRates().length + ' taxas · ' + activeFills().length + '/' +
-    FILL_METHODS.length + ' preenchimentos · barras em escala fixa ' +
+    state.plane + ' · ' + activeSeqs().length + ' sequences · ' +
+    activeRates().length + ' rates · ' + activeFills().length + '/' +
+    FILL_METHODS.length + ' filling methods · bars on a fixed scale ' +
     '(−50% a +25%)';
 
   var c = getCell(state.speed, state.mode, state.plane, state.repSeq,
@@ -1362,10 +1363,10 @@ function renderTime() {
   el('line', {x1: m2.l, x2: W2 - m2.r, y1: m2.t, y2: H2 - m2.b, 'class': 'axis'}, box);
   var l1 = el('line', {x1: m2.l, x2: W2 - m2.r, y1: sy2(s.median), y2: sy2(s.median),
     stroke: '#2563eb', 'stroke-width': 2}, box);
-  bindTip(l1, 'mediana: <b>' + fmt(s.median, 3) + ' s</b>');
+  bindTip(l1, 'Median: <b>' + fmt(s.median, 3) + ' s</b>');
   var l2 = el('line', {x1: m2.l, x2: W2 - m2.r, y1: sy2(s.mean), y2: sy2(s.mean),
     stroke: '#d97706', 'stroke-width': 1.5, 'stroke-dasharray': '5 4'}, box);
-  bindTip(l2, 'média: <b>' + fmt(s.mean, 3) + ' s</b>');
+  bindTip(l2, 'Mean: <b>' + fmt(s.mean, 3) + ' s</b>');
   reps.forEach(function (r, i) {
     var dot = el('circle', {cx: sx2(i), cy: sy2(r[state.repField]), r: 5,
       fill: COLORS[c.config], stroke: '#fff', 'stroke-width': 1.3}, box);
@@ -1373,17 +1374,17 @@ function renderTime() {
       ' s</b> (' + state.repField + ')');
   });
   svgText(box, (m2.l + W2 - m2.r) / 2, H2 - 10,
-    'repetição (10 encodes byte-idênticos)', 'axis-label', 'middle');
+    'Run (10 byte-identical encodes)', 'axis-label', 'middle');
   svgText(box, 8, (m2.t + H2 - m2.b) / 2, state.repField + ' (s)', 'axis-label', 'middle')
     .setAttribute('transform', 'rotate(-90 8 ' + ((m2.t + H2 - m2.b) / 2) + ')');
 
   [
-    ['configuração', cfgLabel(c.config)], ['preenchimento', c.fill_method],
-    ['célula', c.seq + ' · ' + c.mode + ' · ' +
+    ['Configuration', cfgLabel(c.config)], ['Filling method', c.fill_method],
+    ['Cell', c.seq + ' · ' + c.mode + ' · ' +
       c.plane + ' · ' + c.speed + ' · ' + c.rate.toUpperCase()],
-    ['bytes', fmt(c.bytes, 0)], ['mediana', fmt(s.median, 3) + ' s'],
-    ['média', fmt(s.mean, 3) + ' s'], ['mín / máx', fmt(s.min, 3) + ' / ' + fmt(s.max, 3) + ' s'],
-    ['desvio', fmt(s.stdev, 3) + ' s'], ['CV', fmt(s.cv_pct, 2) + '%']
+    ['Bytes', fmt(c.bytes, 0)], ['Median', fmt(s.median, 3) + ' s'],
+    ['Mean', fmt(s.mean, 3) + ' s'], ['Min / max', fmt(s.min, 3) + ' / ' + fmt(s.max, 3) + ' s'],
+    ['Std. dev.', fmt(s.stdev, 3) + ' s'], ['CV', fmt(s.cv_pct, 2) + '%']
   ].forEach(function (kv) {
     var tr = document.createElement('tr');
     tr.innerHTML = '<td>' + esc(kv[0]) + '</td><td class="num">' + esc(kv[1]) + '</td>';
@@ -1438,15 +1439,15 @@ function timeSeries(xmode) {
 }
 function timeCurveTip(cfg, fill, p) {
   var scope = (state.timeSeq === 'avg' ?
-    activeSeqs().length + ' seq (média)' : state.timeSeq) +
+    activeSeqs().length + ' sequences (average)' : state.timeSeq) +
     ' · ' + fillLabel(fill);
   return '<div class="tt-title">' + esc(cfgLabel(cfg)) + '</div>' +
-    'taxa ' + p.rate.toUpperCase() + ' · ' + scope + '<br>' +
+    'Rate ' + p.rate.toUpperCase() + ' · ' + scope + '<br>' +
     'PSNR ' + REGION_NAME[state.region] + ': <b>' + fmt(p.psnr, 3) + '</b> dB<br>' +
     'bitrate: <b>' + fmt(p.bitrate, 3) + '</b> Mb/s<br>' +
-    'tempo ' + state.timeField + ': <b>' + fmt(p.t, 3) + '</b> s (base ' +
+    state.timeField + ' time: <b>' + fmt(p.t, 3) + '</b> s (baseline ' +
     fmt(p.tb, 3) + ' s)<br>' +
-    'Δtempo: <b>' + fmt(p.delta, 2) + '%</b> · ' + fmt(p.bytes, 0) + ' bytes';
+    'Δtime: <b>' + fmt(p.delta, 2) + '%</b> · ' + fmt(p.bytes, 0) + ' bytes';
 }
 function drawTimeCurve(svgId, series, xmode, sharedY) {
   var svg = document.getElementById(svgId);
@@ -1457,7 +1458,7 @@ function drawTimeCurve(svgId, series, xmode, sharedY) {
     s.pts.forEach(function (p) { xs.push(p.x); ys.push(p.y); });
   });
   if (!xs.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para os filtros atuais.',
+    svgText(svg, W / 2, H / 2, 'No data for the current filters.',
       'axis-label', 'middle');
     return;
   }
@@ -1532,11 +1533,11 @@ function renderTimeCurves() {
   document.getElementById('time-curve-hint').textContent =
     state.speed.toUpperCase() + ' · ' + state.mode.toUpperCase() + ' · ' +
     state.plane + ' · ' + (state.timeSeq === 'avg' ?
-      'média de ' + activeSeqs().length + ' sequências' : state.timeSeq) +
+      'average across ' + activeSeqs().length + ' sequences' : state.timeSeq) +
     ' · ' + activeFills().length + '/' + FILL_METHODS.length +
-    ' preenchimentos · tempo ' + state.timeField +
-    ' · eixo Y compartilhado entre os dois gráficos (' +
-    (state.timeYMode === 'delta' ? 'Δ% contra o base' : 'segundos') + ')';
+    ' filling methods · ' + state.timeField + ' time' +
+    ' · shared Y-axis across both charts (' +
+    (state.timeYMode === 'delta' ? 'Δ% vs. baseline' : 'seconds') + ')';
 }
 
 /* ---------------------------- pareto ------------------------------ */
@@ -1642,25 +1643,25 @@ function renderParetoWarning(res) {
   }
   var st = paretoStatsOf([res]);
   box.hidden = false;
-  var txt = '<b>Cuidado com ' + esc(REGION_NAME[res.cell.region]) +
-    '.</b> Nesta região as curvas RD são ruidosas: nesta agregação ' +
+  var txt = '<b>Caution: ' + esc(REGION_NAME[res.cell.region]) +
+    '.</b> RD curves are noisy in this region: for this aggregation ' +
     '(' + res.cell.fills.map(fillLabel).join(' + ') + '), ' +
-    st.valid + ' de ' + st.curves + ' curvas deram BD-rate' +
-    (st.badCfg ? ' e ' + st.badCfg + ' comparações ficaram sem BD-rate' : '') +
-    '; a sobreposição mínima de PSNR é ' + fmt(st.minOv, 2) + ' dB e ' +
-    'PCHIP × interpolação linear difere em até ' + fmt(st.maxPL, 1) +
-    ' pontos percentuais.';
+    st.valid + ' of ' + st.curves + ' curves produced a BD-rate' +
+    (st.badCfg ? ' and ' + st.badCfg + ' comparisons had no BD-rate' : '') +
+    '; minimum PSNR overlap is ' + fmt(st.minOv, 2) + ' dB, and ' +
+    'PCHIP vs. linear interpolation differs by up to ' + fmt(st.maxPL, 1) +
+    ' percentage points.';
   if (st.maxPL > 10) {
-    txt += ' <b>BD-rate instável nesta região</b>: confira as curvas antes de ' +
-      'usar a escolha como conclusão.';
+    txt += ' <b>BD-rate is unstable in this region</b>: inspect the curves ' +
+      'before treating this selection as a conclusion.';
   }
-  txt += ' O relatório e o padrão desta aba usam Y ocupado, onde a diferença ' +
-    'máxima é 1,64 p.p.';
+  txt += ' The report and this tab\'s default use Occupied Y, where the ' +
+    'maximum difference is 1.64 percentage points.';
   box.innerHTML = txt;
 }
 function renderPareto() {
   if (!PARETO) {
-    document.getElementById('pareto-hint').textContent = 'pareto.js não carregou.';
+    document.getElementById('pareto-hint').textContent = 'Could not load pareto.js.';
     return;
   }
   var res = paretoResult();
@@ -1670,22 +1671,22 @@ function renderPareto() {
   var geo = cell.plane === 'geometry';
   var fillText = cell.fills.map(fillLabel).join(' + ');
   document.getElementById('pareto-fills-hint').textContent =
-    activeFills().length ? 'preenchimentos marcados: ' + fillText :
-      'nenhum preenchimento marcado: usando todos';
+    activeFills().length ? 'Selected filling methods: ' + fillText :
+      'No filling methods selected: using all';
   document.getElementById('pareto-title').textContent =
-    (geo ? 'Geometria' : 'Atributo') + ' · ' + cell.speed.toUpperCase() +
+    (geo ? 'Geometry' : 'Attribute') + ' · ' + cell.speed.toUpperCase() +
     ' · ' + cell.mode.toUpperCase();
   document.getElementById('pareto-subtitle').textContent =
-    (cell.fills.length > 1 ? fillText + ' agregados' :
-      'preenchimento ' + fillText) +
+    (cell.fills.length > 1 ? fillText + ' aggregated' :
+      'filling method ' + fillText) +
     ' · PSNR ' + REGION_NAME[cell.region] +
-    ' · 5 sequências × 5 taxas · 10 repetições';
+    ' · 5 sequences × 5 rates · 10 runs';
   document.getElementById('pareto-hint').textContent =
-    'Célula: ' + (geo ? 'geometria' : 'atributo') + '/' + fillText +
+    'Cell: ' + (geo ? 'geometry' : 'attribute') + '/' + fillText +
     ' · ' + cell.speed + '/' + cell.mode + ' · PSNR ' +
-    REGION_NAME[cell.region] + ' · referência base · ' +
-    (sel.winner === 'base' ? 'decisão: manter o base' :
-      'decisão: adotar ' + sel.winner);
+    REGION_NAME[cell.region] + ' · baseline reference · ' +
+    (sel.winner === 'base' ? 'decision: keep baseline' :
+      'decision: adopt ' + sel.winner);
   renderParetoChart(sel);
   renderParetoLegend();
   renderParetoTable(sel);
@@ -1702,7 +1703,7 @@ function renderParetoChart(sel) {
   var W = 980, H = 520, m = {l: 78, r: 30, t: 30, b: 62};
   var pts = sel.configs.filter(function (c) { return c.bdPct !== null; });
   if (!pts.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para esta célula.',
+    svgText(svg, W / 2, H / 2, 'No data for this cell.',
       'axis-label', 'middle');
     return;
   }
@@ -1746,9 +1747,9 @@ function renderParetoChart(sel) {
   el('line', {x1: zx, x2: zx, y1: m.t, y2: H - m.b, 'class': 'zero'}, svg);
   el('line', {x1: m.l, x2: W - m.r, y1: zy, y2: zy, 'class': 'zero'}, svg);
   svgText(svg, (m.l + W - m.r) / 2, H - 18,
-    'Ganho de tempo contra o base (%)', 'axis-label', 'middle');
+    'Time gain vs. baseline (%)', 'axis-label', 'middle');
   var yl = svgText(svg, 17, (m.t + H - m.b) / 2,
-    'BD-rate contra o base (%) — negativo = menos bits',
+    'BD-rate vs. baseline (%) — negative = fewer bits',
     'axis-label', 'middle');
   yl.setAttribute('transform', 'rotate(-90 17 ' + ((m.t + H - m.b) / 2) + ')');
 
@@ -1793,7 +1794,7 @@ function renderParetoChart(sel) {
     return p.bdPct > 8 || p.bdPct < -8;
   })) {
     svgText(svg, W - m.r, m.t + 12,
-      'triângulos = BD% fora de ±8% (valor real no rótulo)',
+      'Triangles = BD% outside ±8% (actual value shown in label)',
       'pareto-note', 'end');
   }
 }
@@ -1859,10 +1860,10 @@ function paretoTip(p) {
     fmt(p.ciLow, 2) + '; ' + fmt(p.ciHigh, 2) + ']<br>';
   s += 'BD-rate (' + esc(REGION_NAME[p.region || state.region]) +
     '): <b>' + signed(p.bdPct, 2) + '%</b><br>';
-  s += 'ΔQ ocupado: ' + signed(p.dqDb, 3) + ' dB<br>';
+  s += 'ΔOccupied Q: ' + signed(p.dqDb, 3) + ' dB<br>';
   s += 'Δbits: ' + signed(p.bitsPct, 2) + '%<br>';
-  s += (p.pareto ? 'na frente de Pareto' : 'dominada') +
-    (p.selected ? ' · <b>escolhida</b>' : '');
+  s += (p.pareto ? 'on the Pareto frontier' : 'dominated') +
+    (p.selected ? ' · <b>selected</b>' : '');
   return s;
 }
 function renderParetoLegend() {
@@ -1880,21 +1881,21 @@ function renderParetoLegend() {
   });
   var f = document.createElement('span');
   f.className = 'pareto-static';
-  f.innerHTML = '<span class="dash"></span>frente de Pareto';
+  f.innerHTML = '<span class="dash"></span>Pareto frontier';
   box.appendChild(f);
   var r = document.createElement('span');
   r.className = 'pareto-static';
-  r.innerHTML = '<span class="ring"></span>escolhida pela regra';
+  r.innerHTML = '<span class="ring"></span>selected by the rule';
   box.appendChild(r);
 }
 function renderParetoTable(sel) {
   var t = document.getElementById('pareto-table');
   clear(t);
   var thead = document.createElement('thead');
-  thead.innerHTML = '<tr><th>config</th><th>T%</th><th>IC95% T%</th>' +
-    '<th>BD%</th><th>E = T% − ' + String(sel.lambda).replace('.', ',') +
+  thead.innerHTML = '<tr><th>Configuration</th><th>T%</th><th>95% CI T%</th>' +
+    '<th>BD%</th><th>E = T% − ' + String(sel.lambda) +
     '·BD%</th><th>ΔQ dB</th><th>Δbits%</th>' +
-    '<th>frente</th><th>regra</th></tr>';
+    '<th>Frontier</th><th>Decision</th></tr>';
   t.appendChild(thead);
   var tb = document.createElement('tbody');
   t.appendChild(tb);
@@ -1905,9 +1906,9 @@ function renderParetoTable(sel) {
       if (c.selected) tr.className += ' selected';
       var tag = '';
       if (c.selected && c.config === 'base') {
-        tag = '<span class="pareto-tag keep">manter</span>';
+        tag = '<span class="pareto-tag keep">keep</span>';
       } else if (c.selected) {
-        tag = '<span class="pareto-tag adopt">adotar</span>';
+        tag = '<span class="pareto-tag adopt">adopt</span>';
       }
       tr.innerHTML =
         '<td>' + esc(c.config) + '</td>' +
@@ -1930,24 +1931,24 @@ function renderParetoTable(sel) {
           signed(c.bitsPct, 2) + '</td>' +
         '<td>' + (c.pareto ? '✓' : '') + '</td>' +
         '<td>' + tag + '</td>';
-      tr.title = 'BD% negativo = menos bits; ΔQ positivo = perda de PSNR ' +
-        'no mesmo QP.';
+      tr.title = 'Negative BD% = fewer bits; positive ΔQ = PSNR loss at the ' +
+        'same QP.';
       tb.appendChild(tr);
     });
-  var note = 'Preenchimentos agregados: ' +
+  var note = 'Aggregated filling methods: ' +
     sel.cell.fills.map(fillLabel).join(' + ') + '. ' +
-    'T% positivo = mais rápido; BD% negativo = menos bits a ' +
-    'qualidade igual. ΔQ usa a PSNR ' + REGION_NAME[sel.cell.region] +
-    ' e é descritivo: não entra na decisão, porque o BD-rate já é medido a ' +
-    'qualidade constante.';
+    'Positive T% = faster; negative BD% = fewer bits at equal quality. ΔQ ' +
+    'uses ' + REGION_NAME[sel.cell.region] +
+    ' PSNR and is descriptive only: it is not part of the decision because ' +
+    'BD-rate is already measured at constant quality.';
   var nulls = sel.configs.filter(function (c) {
     return c.config !== 'base' && c.bdPct === null;
   }).length;
   if (nulls) {
-    note += ' ' + nulls + ' config(ões) sem BD-rate em ' +
-      REGION_NAME[sel.cell.region] + ': curva RD não monotônica em alguma ' +
-      'sequência ou sobreposição de PSNR < 0,5 dB. Foram excluídas, ' +
-      'sem extrapolação.';
+    note += ' ' + nulls + ' configuration(s) have no BD-rate for ' +
+      REGION_NAME[sel.cell.region] + ': an RD curve was non-monotonic for at ' +
+      'least one sequence or PSNR overlap was < 0.5 dB. They were excluded ' +
+      'without extrapolation.';
   }
   document.getElementById('pareto-table-note').textContent = note;
 }
@@ -1959,24 +1960,24 @@ function renderParetoDecision(sel) {
   d.className = 'pareto-decision';
   var k = document.createElement('div');
   k.className = 'decision-kicker';
-  k.textContent = 'Regra aplicada';
+  k.textContent = 'Applied rule';
   d.appendChild(k);
   var main = document.createElement('div');
   main.className = 'decision-main';
-  main.innerHTML = sel.winner === 'base' ? 'Manter <b>base</b>' :
-    'Adotar <b>' + esc(sel.winner) + '</b>';
+  main.innerHTML = sel.winner === 'base' ? 'Keep <b>baseline</b>' :
+    'Adopt <b>' + esc(sel.winner) + '</b>';
   d.appendChild(main);
   var p = document.createElement('p');
   if (w && sel.winner !== 'base') {
-    p.innerHTML = 'T% = <b>' + signed(w.tPct, 2) + '%</b> (IC95% ' +
-      fmt(w.ciLow, 2) + ' a ' + fmt(w.ciHigh, 2) + '), BD% = <b>' +
+    p.innerHTML = 'T% = <b>' + signed(w.tPct, 2) + '%</b> (95% CI ' +
+      fmt(w.ciLow, 2) + ' to ' + fmt(w.ciHigh, 2) + '), BD% = <b>' +
       signed(w.bdPct, 2) + '%</b>, E = T% − ' +
-      String(sel.lambda).replace('.', ',') + '·BD% = <b>' +
+      String(sel.lambda) + '·BD% = <b>' +
       PARETO.fmtEfficiency(w.efficiency) + '</b>, ΔQ = ' +
       signed(w.dqDb, 3) + ' dB.';
   } else {
-    p.textContent = 'Nenhuma configuração elegível tem E > 0: o base ' +
-      '(E = 0) continua como referência.';
+    p.textContent = 'No eligible configuration has E > 0: the baseline ' +
+      '(E = 0) remains the reference.';
   }
   d.appendChild(p);
   box.appendChild(d);
@@ -1988,20 +1989,20 @@ function renderParetoDecision(sel) {
     n.innerHTML = html;
     notes.appendChild(n);
   }
-  line('<b>Regra:</b> ' + esc(sel.rule) + '.');
-  line('<b>Base:</b> ' + fmt(sel.base.timeS, 1) + ' s, ' +
+  line('<b>Rule:</b> ' + esc(sel.rule) + '.');
+  line('<b>Baseline:</b> ' + fmt(sel.base.timeS, 1) + ' s, ' +
     fmt(sel.base.bytes, 0) + ' bytes, ' + fmt(sel.base.psnr, 3) +
-    ' dB (PSNR ocupada).');
+    ' dB (Occupied Y PSNR).');
   if (w) {
-    line('<b>Escolhida:</b> ' + fmt(w.timeS, 1) + ' s, ' +
+    line('<b>Selected:</b> ' + fmt(w.timeS, 1) + ' s, ' +
       fmt(sel.base.bytes * (1 + w.bitsPct / 100), 0) + ' bytes, ' +
       fmt(sel.base.psnr - w.dqDb, 3) + ' dB.');
   } else if (sel.bestCandidate) {
     var b = sel.bestCandidate;
-    var why = !(b.tPct > 0) ? 'T% ' + signed(b.tPct, 2) + '% não é ganho' :
-      'IC95% do tempo [' + fmt(b.ciLow, 2) + '; ' + fmt(b.ciHigh, 2) +
-        '] inclui zero';
-    line('<b>Melhor candidato descartado:</b> ' + esc(b.config) + ' — T% ' +
+    var why = !(b.tPct > 0) ? 'T% ' + signed(b.tPct, 2) + '% is not a gain' :
+      'time 95% CI [' + fmt(b.ciLow, 2) + '; ' + fmt(b.ciHigh, 2) +
+        '] includes zero';
+    line('<b>Best rejected candidate:</b> ' + esc(b.config) + ' — T% ' +
       signed(b.tPct, 2) + '%, BD% ' + signed(b.bdPct, 2) + '%, E = ' +
       PARETO.fmtEfficiency(b.efficiency) + ', ' + why + '.');
   }
@@ -2013,18 +2014,18 @@ function renderParetoSeqTable(sel) {
   var title = document.getElementById('pareto-seq-title');
   var row = sel.winnerRow || sel.bestCandidate;
   if (!row) {
-    title.textContent = 'BD-rate por curva';
+    title.textContent = 'BD-rate by curve';
     var empty = document.createElement('tbody');
     empty.innerHTML = '<tr><td>—</td></tr>';
     t.appendChild(empty);
     return;
   }
-  title.textContent = 'BD-rate por curva — ' + row.config +
-    (sel.winnerRow ? '' : ' (melhor candidato)');
+  title.textContent = 'BD-rate by curve — ' + row.config +
+    (sel.winnerRow ? '' : ' (best candidate)');
   var thead = document.createElement('thead');
   thead.innerHTML = '<tr><th>' +
-    (row.bdBySeq.length > SEQS.length ? 'sequência · preench.' : 'sequência') +
-    '</th><th>BD%</th><th>vs média</th></tr>';
+    (row.bdBySeq.length > SEQS.length ? 'Sequence · method' : 'Sequence') +
+    '</th><th>BD%</th><th>vs. average</th></tr>';
   t.appendChild(thead);
   var tb = document.createElement('tbody');
   t.appendChild(tb);
@@ -2033,8 +2034,8 @@ function renderParetoSeqTable(sel) {
     if (b.bd === null) {
       tr.innerHTML = '<td>' + esc(b.label || b.seq) + '</td>' +
         '<td class="num">—</td><td></td>';
-      tr.title = 'BD-rate indisponível: curva RD não monotônica em ' +
-        REGION_NAME[state.region] + ' ou sobreposição de PSNR < 0,5 dB.';
+      tr.title = 'BD-rate unavailable: the RD curve is non-monotonic for ' +
+        REGION_NAME[state.region] + ' or PSNR overlap is < 0.5 dB.';
     } else {
       var d = b.bd - row.bdPct;
       tr.innerHTML = '<td>' + esc(b.label || b.seq) + '</td>' +
@@ -2050,9 +2051,9 @@ function renderParetoEfficiencyTable(sel) {
   var t = document.getElementById('pareto-efficiency-table');
   clear(t);
   var thead = document.createElement('thead');
-  thead.innerHTML = '<tr><th>config</th><th>T%</th><th>BD%</th>' +
-    '<th>E = T% − ' + String(sel.lambda).replace('.', ',') +
-    '·BD%</th><th>elegível</th></tr>';
+  thead.innerHTML = '<tr><th>Configuration</th><th>T%</th><th>BD%</th>' +
+    '<th>E = T% − ' + String(sel.lambda) +
+    '·BD%</th><th>Eligible</th></tr>';
   t.appendChild(thead);
   var tb = document.createElement('tbody');
   t.appendChild(tb);
@@ -2061,7 +2062,7 @@ function renderParetoEfficiencyTable(sel) {
   }).sort(function (a, b) { return b.efficiency - a.efficiency; });
   if (!rows.length) {
     var empty = document.createElement('tr');
-    empty.innerHTML = '<td colspan="5">sem configs na frente</td>';
+    empty.innerHTML = '<td colspan="5">No configurations on the frontier</td>';
     tb.appendChild(empty);
     return;
   }
@@ -2076,8 +2077,8 @@ function renderParetoEfficiencyTable(sel) {
       '<td class="num ' + (c.bdPct < 0 ? 'good' : c.bdPct > 0 ? 'bad' : '') +
       '">' + signed(c.bdPct, 2) + '</td>' +
       '<td class="num"><b>' + eff + '</b></td>' +
-      '<td>' + (c.eligible ? '<span class="pareto-tag adopt">sim</span>' :
-        (c.tPct <= 0 ? 'T% ≤ 0' : 'IC95% ≤ 0')) + '</td>';
+      '<td>' + (c.eligible ? '<span class="pareto-tag adopt">yes</span>' :
+        (c.tPct <= 0 ? 'T% ≤ 0' : '95% CI ≤ 0')) + '</td>';
     tb.appendChild(tr);
   });
 }
@@ -2085,10 +2086,10 @@ function renderParetoSummary() {
   var t = document.getElementById('pareto-cells-table');
   clear(t);
   var thead = document.createElement('thead');
-  thead.innerHTML = '<tr><th>plano</th><th>preench.</th><th>vel.</th>' +
-    '<th>modo</th><th>config selecionada</th>' +
-    '<th>T%</th><th>IC95% T%</th><th>BD%</th>' +
-    '<th>ΔQ dB</th><th>decisão</th></tr>';
+  thead.innerHTML = '<tr><th>Plane</th><th>Filling method</th><th>Speed</th>' +
+    '<th>Mode</th><th>Selected configuration</th>' +
+    '<th>T%</th><th>95% CI T%</th><th>BD%</th>' +
+    '<th>ΔQ dB</th><th>Decision</th></tr>';
   t.appendChild(thead);
   var tb = document.createElement('tbody');
   t.appendChild(tb);
@@ -2123,10 +2124,10 @@ function renderParetoSummary() {
         signed(bd, 2) + '</td>' +
       '<td class="num">' + signed(dq, 3) + '</td>' +
       '<td>' + (s.winner === 'base' ?
-        '<span class="pareto-tag keep">manter</span>' :
-        '<span class="pareto-tag adopt">adotar</span>') + '</td>';
+        '<span class="pareto-tag keep">keep</span>' :
+        '<span class="pareto-tag adopt">adopt</span>') + '</td>';
     if (!w && s.bestCandidate) {
-      tr.title = 'Melhor candidato: ' + s.bestCandidate.config +
+      tr.title = 'Best candidate: ' + s.bestCandidate.config +
         ' (T% ' + signed(s.bestCandidate.tPct, 2) + '%, BD% ' +
         signed(s.bestCandidate.bdPct, 2) + '%)';
     }
@@ -2150,12 +2151,12 @@ function renderParetoSummary() {
   });
   if (!results.length) {
     var tr0 = document.createElement('tr');
-    tr0.innerHTML = '<td colspan="10">calculando as 20 células…</td>';
+    tr0.innerHTML = '<td colspan="10">Calculating the 20 cells…</td>';
     tb.appendChild(tr0);
   }
   document.getElementById('pareto-cells-status').textContent =
-    paretoSummary.busy ? 'calculando… ' + results.length + '/20' :
-      (paretoSummary.done ? results.length + '/20 células' : '');
+    paretoSummary.busy ? 'Calculating… ' + results.length + '/20' :
+      (paretoSummary.done ? results.length + '/20 cells' : '');
 }
 function renderParetoMethod() {
   var box = document.getElementById('pareto-method');
@@ -2165,83 +2166,78 @@ function renderParetoMethod() {
     d.innerHTML = html;
     box.appendChild(d);
   }
-  line('<b>Referência.</b> base = kvazaar upstream 2.3.1 sem flags de ' +
-    'occupancy, na mesma célula (sequência, taxa, modo, velocidade, ' +
-    'preenchimento).');
-  line('<b>Preenchimentos.</b> O gráfico e a decisão principal usam os ' +
-    'preenchimentos marcados na sidebar: <b>' +
-    esc(paretoFillsNow().map(fillLabel).join(' + ')) + '</b>. Com mais de ' +
-    'um marcado, o tempo soma as medianas de todos e o BD-rate é a média ' +
-    'geométrica das curvas de cada (sequência, preenchimento). A tabela ' +
-    '<i>As 20 células</i> tem um caso especial: geometria não tem coluna ' +
-    'por preenchimento e segue os fills marcados — marcar os 4 agrega os ' +
-    '4 conjuntos, marcar 1 usa só ele. Atributo mantém uma linha por ' +
-    'preenchimento, calculada com aquele fill e sem depender dos chips. ' +
-    'Clicar numa linha carrega a célula no gráfico; em atributo, também ' +
-    'marca só aquele preenchimento.');
-  line('<b>Unidade.</b> 20 células na tabela de detalhe: 4 de geometria ' +
-    '(velocidade × modo) e 16 de atributo (preenchimento × velocidade × ' +
-    'modo). Na geometria, bytes e PSNR são idênticos nos 4 preenchimentos; ' +
-    'só o tempo varia entre execuções, então ele é agregado nas 4 ' +
-    'repetições (40 medições por sequência/taxa). Contar as 16 como ' +
-    'independentes transformaria ruído de tempo em efeito de preenchimento.');
-  line('<b>T% — ganho de tempo.</b> 100·(ΣT_base − ΣT_cfg)/ΣT_base, com ' +
-    'T = mediana das 10 repetições e a soma percorrendo ' +
-    (cellCurveCount() === 5 ? 'as 25 células de sequência × taxa' :
-      'as ' + cellCurveCount() + ' células de sequência × preenchimento') +
-    '. O IC95% vem de bootstrap das repetições dentro de cada célula ' +
-    '(1.000 reamostragens, semente fixa). Positivo = mais rápido.');
-  line('<b>BD% — BD-rate.</b> Região de PSNR: <b>' +
-    esc(REGION_NAME[state.region]) + '</b> (selecionada no menu lateral; ' +
-    'o padrão é Y ocupado). Por sequência, com os 5 pontos (PSNR dessa ' +
-    'região, log(bytes)): interpolação cúbica monotônica (PCHIP), ' +
-    'integração no intervalo de PSNR comum às duas curvas e média ' +
-    'geométrica das ' + cellCurveCount() + ' curvas (5 sequências × ' +
-    paretoFillsNow().length + ' preenchimento(s)). Negativo = menos bits ' +
-    'para a mesma ' +
-    'qualidade. Se a curva RD não for monotônica em alguma sequência, ' +
-    'o BD-rate é marcado como indisponível — não se inventa valor. ' +
-    'A qualidade já está dentro do BD-rate; por isso o ΔPSNR ' +
-    'no mesmo QP aparece só como descrição e não entra na decisão.');
-  line('<b>Seleção.</b> (1) frente de Pareto em (T%, BD%): A domina B se ' +
-    'T_A ≥ T_B e BD_A ≤ BD_B, com pelo menos uma desigualdade estrita; ' +
-    '(2) entre as da frente, só são elegíveis as que têm T% > 0, o limite ' +
-    'inferior do IC95% de T% > 0 e BD-rate válido; (3) adota a maior ' +
-    'pontuação <b>E = T% − λ·BD%</b>, com λ = ' +
-    String(state.paretoLambda).replace('.', ',') + ' declarado no campo ' +
-    'acima; (4) o base tem E = 0 e participa da disputa: só é trocado se ' +
-    'outra config tiver E > 0. ' +
-    '<b>Sinais:</b> λ converte 1 p.p. de BD-rate em p.p. de tempo: BD% ' +
-    '&lt; 0 (menos bits) aumenta E, BD% &gt; 0 reduz E. T% ≤ 0 não é ' +
-    'elegível, mesmo com menos bits, porque o objetivo é tempo. Curvas sem ' +
-    'BD-rate não recebem E. Empate numérico decide o maior T%, ' +
-    'depois o menor |BD%|.');
+  line('<b>Reference.</b> The baseline is upstream kvazaar 2.3.1 with no ' +
+    'occupancy flags; each comparison uses the same cell (sequence, rate, ' +
+    'mode, speed, and filling method).');
+  line('<b>Filling methods.</b> The chart and primary decision use the ' +
+    'methods selected in the sidebar: <b>' +
+    esc(paretoFillsNow().map(fillLabel).join(' + ')) + '</b>. When multiple ' +
+    'methods are selected, time sums their medians and BD-rate is the ' +
+    'geometric mean of the curves for each (sequence, method). The ' +
+    '<i>All 20 cells</i> table has one exception: geometry has no method ' +
+    'column and follows the selected methods. Attribute has one row per ' +
+    'method, calculated independently of the chips. Click a row to load its ' +
+    'cell in the chart; for attribute, this also selects only that method.');
+  line('<b>Unit of analysis.</b> The detail table has 20 cells: 4 geometry ' +
+    '(speed × mode) and 16 attribute (method × speed × mode). Geometry bytes ' +
+    'and PSNR are identical across the four methods; only run time varies, ' +
+    'so it is aggregated across all 4 methods (40 measurements per ' +
+    'sequence/rate). Treating those as independent would mistake timing ' +
+    'noise for a filling-method effect.');
+  line('<b>T% — time gain.</b> 100·(ΣT_base − ΣT_cfg)/ΣT_base, where T is ' +
+    'the median of 10 runs and the sum covers ' +
+    (cellCurveCount() === 5 ? 'the 25 sequence × rate cells' :
+      'the ' + cellCurveCount() + ' sequence × filling-method cells') +
+    '. The 95% CI uses bootstrap resampling within each cell (1,000 ' +
+    'resamples, fixed seed). Positive = faster.');
+  line('<b>BD% — BD-rate.</b> PSNR region: <b>' +
+    esc(REGION_NAME[state.region]) + '</b> (selected in the sidebar; the ' +
+    'default is Occupied Y). For each sequence, the five points (PSNR in ' +
+    'that region, log(bytes)) are fit with monotonic cubic interpolation ' +
+    '(PCHIP), integrated over the PSNR interval shared by both curves, and ' +
+    'geometrically averaged across ' + cellCurveCount() + ' curves (5 ' +
+    'sequences × ' + paretoFillsNow().length + ' method(s)). Negative = ' +
+    'fewer bits at the same quality. If an RD curve is non-monotonic for any ' +
+    'sequence, its BD-rate is unavailable—no value is extrapolated. Quality ' +
+    'is already accounted for in BD-rate, so ΔPSNR at the same QP is ' +
+    'descriptive only and is not part of the decision.');
+  line('<b>Selection.</b> (1) Find the Pareto frontier in (T%, BD%): A ' +
+    'dominates B when T_A ≥ T_B and BD_A ≤ BD_B, with at least one strict ' +
+    'inequality. (2) Only frontier candidates with T% > 0, a lower 95% CI ' +
+    'bound for T% > 0, and a valid BD-rate are eligible. (3) Select the ' +
+    'highest score <b>E = T% − λ·BD%</b>, with λ = ' +
+    String(state.paretoLambda) + ' from the field above. (4) The baseline ' +
+    'has E = 0 and is replaced only if another configuration has E > 0. ' +
+    '<b>Signs:</b> λ converts one percentage point of BD-rate into ' +
+    'percentage points of time: BD% &lt; 0 (fewer bits) increases E, while ' +
+    'BD% &gt; 0 decreases E. T% ≤ 0 is ineligible even with fewer bits, ' +
+    'because the objective is time. Curves without a BD-rate have no E. ' +
+    'Ties are broken by higher T%, then lower |BD%|.');
   var st = paretoSummary.region === state.region && paretoSummary.done ?
     paretoSummaryStats() : null;
   if (st) {
-    var val = '<b>Validação do detalhe (' + esc(REGION_NAME[state.region]) +
-      ').</b> ' + st.valid + ' de ' + st.curves + ' curvas RD válidas';
-    if (st.bad) val += ' (' + st.bad + ' descartadas por curva não ' +
-      'monotônica ou sobreposição < 0,5 dB)';
-    val += '; sobreposição mínima de PSNR ' + fmt(st.minOv, 2) + ' dB. ' +
-      'PCHIP × interpolação linear: diferença máxima de ' +
-      fmt(st.maxPL, 2) + ' pontos percentuais.';
-    if (st.badCfgs) val += ' ' + st.badCfgs + ' comparações de config não ' +
-      'geraram BD-rate da célula e ficaram fora da frente.';
+    var val = '<b>Detail validation (' + esc(REGION_NAME[state.region]) +
+      ').</b> ' + st.valid + ' of ' + st.curves + ' valid RD curves';
+    if (st.bad) val += ' (' + st.bad + ' excluded due to non-monotonic ' +
+      'curves or overlap below 0.5 dB)';
+    val += '; minimum PSNR overlap is ' + fmt(st.minOv, 2) + ' dB. ' +
+      'PCHIP vs. linear interpolation: maximum difference of ' +
+      fmt(st.maxPL, 2) + ' percentage points.';
+    if (st.badCfgs) val += ' ' + st.badCfgs + ' configuration comparisons ' +
+      'did not produce a cell BD-rate and were excluded from the frontier.';
     line(val);
   } else {
-    line('<b>Validação.</b> calculando sobreposição de PSNR, curvas ' +
-      'válidas e diferença PCHIP × linear…');
+    line('<b>Validation.</b> Calculating PSNR overlap, valid curves, and ' +
+      'PCHIP vs. linear interpolation differences…');
   }
-  line('<b>Limitações.</b> A qualidade é a PSNR da região selecionada ' +
-    '(Y global, Y ocupado ou Y vazio); o padrão é Y ocupado, que é a ' +
-    'região usada no relatório. Não há D1/D2 nem PSNR de cor. O ' +
-    'BD-rate resume 5 QPs e o tempo é parede (wall), mediana de 10 ' +
-    'repetições. A generalização vale para as 5 sequências e o workload ' +
-    'medidos.');
-  line('<b>Reprodutibilidade.</b> Todos os números desta aba são ' +
-    'recalculados no navegador a partir das mesmas células do site ' +
-    '(data.js), com semente fixa; não são copiados do relatório.');
+  line('<b>Limitations.</b> Quality is PSNR for the selected region (global ' +
+    'Y, occupied Y, or empty Y); the default is Occupied Y, as in the report. ' +
+    'D1/D2 and color PSNR are not included. BD-rate summarizes five QPs; ' +
+    'time is wall-clock time, using the median of 10 runs. Results generalize ' +
+    'to the five sequences and measured workload.');
+  line('<b>Reproducibility.</b> All values on this tab are recalculated in ' +
+    'the browser from the same site cells (data.js), with a fixed seed; they ' +
+    'are not copied from the report.');
 }
 
 /* ---------------------------- sobre ------------------------------- */
@@ -2250,71 +2246,89 @@ function renderAbout() {
   clear(box);
   function h3(s) { var e = document.createElement('h3'); e.textContent = s; box.appendChild(e); }
   function p(s) { var e = document.createElement('p'); e.textContent = s; box.appendChild(e); }
-  h3('O que é medido');
-  p(D.description);
-  p('Referência: ' + D.methodology.reference + '. ' + D.methodology.delta_signs +
-    '. ' + D.methodology.time.caveat);
-  p('Preenchimento: ' + D.methodology.fill_method);
-  h3('Configurações (flags reais)');
+  h3('What is measured');
+  p('A complete suite of 80,000 encodes: 4 filling methods × 2 speeds × 2 ' +
+    'modes × 2 planes × 5 sequences × 5 rates × 10 configurations × 10 runs. ' +
+    'All metrics were computed on the fleet nodes.');
+  p('Reference: the baseline is upstream kvazaar with no occupancy options; ' +
+    'the other nine configurations use the fork. Deltas compare the same ' +
+    'cell (filling method, speed, sequence, mode, plane, and rate). Positive ' +
+    'bit/time deltas are worse; positive dB deltas are better. ' +
+    D.methodology.time.caveat.replace('as 10 repeticoes de cada celula vieram da mesma rodada, sem reaproveitamento de suites anteriores',
+      'The 10 runs for each cell came from the same campaign, with no reuse of earlier suites'));
+  p('Four background filling methods from uvgVPCCenc: patchExtension, bbpe, ' +
+    'pushPull, and none (background value 128, except for none).');
+  h3('Configurations (actual flags)');
   var t = document.createElement('table');
   t.className = 'data';
-  t.innerHTML = '<thead><tr><th>config</th><th>experimento</th><th>flags do kvazaar</th></tr></thead>';
+  t.innerHTML = '<thead><tr><th>Configuration</th><th>Experiment</th><th>kvazaar flags</th></tr></thead>';
   var tb = document.createElement('tbody');
   CFGS.forEach(function (cfg) {
     var c = D.configs[cfg];
     var tr = document.createElement('tr');
     tr.innerHTML = '<td>' + esc(cfg) + '</td><td>' + esc(c.experiment) +
-      '</td><td>' + esc(c.kvazaar_flags.join(' ') || '(nenhum)') + '</td>';
+      '</td><td>' + esc(c.kvazaar_flags.join(' ') || '(none)') + '</td>';
     tb.appendChild(tr);
   });
   t.appendChild(tb); box.appendChild(t);
-  h3('Como o site agrega');
-  var r = D.methodology.site_recipe;
-  [['Curvas RD', r.rd_curve], ['PSNR por energia', r.psnr_energy_aggregation],
-   ['Deltas de grupo', r.group_deltas], ['Comparações', r.comparisons]]
-    .forEach(function (kv) {
-      var d = document.createElement('div');
-      d.className = 'notes';
-      d.innerHTML = '<div><b>' + kv[0] + ':</b> ' + esc(kv[1]) + '</div>';
-      box.appendChild(d);
-    });
-  h3('Escolha por célula (BD-rate × tempo)');
-  p('A aba Pareto calcula no navegador, a partir das mesmas células, o ' +
-    'BD-rate sobre a PSNR da região selecionada no menu lateral (Y global, ' +
-    'Y ocupado ou Y vazio; padrão: Y ocupado) e o ganho de tempo de cada ' +
-    'configuração contra o base. O gráfico e a decisão principal agregam ' +
-    'os preenchimentos marcados; a tabela mantém as 20 células do ' +
-    'relatório (4 de geometria e 16 de atributo), com o vencedor de cada ' +
-    'preenchimento. Na geometria, bytes e PSNR são idênticos nos 4 ' +
-    'preenchimentos; só o tempo varia.');
-  p('A escolha usa escalarização linear declarada, sem limite fixo de ' +
-    'BD-rate: frente de Pareto em (T%, BD%), elegibilidade com T% > 0, ' +
-    'IC95% do tempo > 0 e BD-rate válido, e adoção pela maior pontuação ' +
-    'E = T% − λ·BD%, com λ ajustável na aba. O método completo está ' +
-    'descrito na própria aba; a implementação é pareto.js.');
-  h3('Origem dos dados');
+  h3('How the site aggregates results');
+  [
+    ['RD curves', 'For each speed, mode, plane, and configuration, plot the ' +
+      'five rates. X is the average bitrate (Mb/s) or bytes across the five ' +
+      'sequences; Y is PSNR aggregated by error energy.'],
+    ['Energy-based PSNR', 'PSNR is calculated from total SSE and total pixels ' +
+      'using the pixel weights for the selected region.'],
+    ['Group deltas', 'Bits and time use the arithmetic mean of per-cell ' +
+      'percentages. For dB, aggregate PSNR by error energy first, then ' +
+      'subtract the baseline aggregate.'],
+    ['Comparisons', 'Compare any configuration against the baseline, or ' +
+      'compare dNqp25 against its corresponding dN to isolate the QP effect.']
+  ].forEach(function (kv) {
+    var d = document.createElement('div');
+    d.className = 'notes';
+    d.innerHTML = '<div><b>' + kv[0] + ':</b> ' + esc(kv[1]) + '</div>';
+    box.appendChild(d);
+  });
+  h3('Per-cell selection (BD-rate × time)');
+  p('The Pareto tab calculates BD-rate in the selected PSNR region and each ' +
+    'configuration\'s time gain over the baseline from the same cell data. ' +
+    'The chart and primary decision aggregate the selected filling methods; ' +
+    'the table lists all 20 report cells (4 geometry and 16 attribute). ' +
+    'Geometry bytes and PSNR are identical across all four methods; only ' +
+    'time varies.');
+  p('The declared linear score has no fixed BD-rate threshold. It builds ' +
+    'the Pareto frontier in (T%, BD%), requires T% > 0, a positive lower ' +
+    'bound of the time 95% CI, and a valid BD-rate, then selects the highest ' +
+    'E = T% − λ·BD%, with λ adjustable on the tab. See the tab for the full ' +
+    'method and pareto.js for the implementation.');
+  h3('Data provenance');
   D.provenance.source_runs.forEach(function (s) {
     var d = document.createElement('div');
     d.className = 'notes';
     d.innerHTML = '<div><b>' + esc(s.path) + '</b> — ' +
       esc((s.configs || []).join(', ')) + (s.speed ? ' · ' + esc(s.speed) : '') +
-      (s.note ? ' · ' + esc(s.note) : '') + '</div>';
+      (s.note ? ' · all repetitions and metrics from the new run' : '') + '</div>';
     box.appendChild(d);
   });
-  p('Dados gerados em ' + D.generated_at + '.');
+  p('Data generated on ' + D.generated_at + '.');
 }
 
 /* ---------------------------- render ------------------------------ */
 function render() {
   var main = document.querySelector('main');
-  captureTween(main);
+  var tweenKey = state.tab === 'tables' ? state.tab + ':' + state.sub : state.tab;
+  var tweenRoot = state.tab === 'tables' ?
+    document.getElementById('sub-' + state.sub) :
+    document.getElementById('panel-' + state.tab);
+  var canTween = renderedViews[tweenKey];
+  if (canTween) captureTween(tweenRoot);
   captureAttrs(main);
   document.getElementById('subtitle').textContent =
     state.speed.toUpperCase() + ' · ' + state.mode.toUpperCase() + ' · ' +
     state.plane + ' · ' + REGION_NAME[state.region] + ' · ' +
-    activeSeqs().length + '/' + SEQS.length + ' sequências · ' +
-    activeRates().length + '/' + RATES.length + ' taxas · ' +
-    activeFills().length + '/' + FILL_METHODS.length + ' preenchimentos';
+    activeSeqs().length + '/' + SEQS.length + ' sequences · ' +
+    activeRates().length + '/' + RATES.length + ' rates · ' +
+    activeFills().length + '/' + FILL_METHODS.length + ' filling methods';
   if (state.tab === 'rd') renderRD();
   if (state.tab === 'overview') renderOverview();
   if (state.tab === 'pareto') renderPareto();
@@ -2322,13 +2336,14 @@ function render() {
     if (state.sub === 'agg') renderAggTable(); else renderCellsTable();
   }
   if (state.tab === 'time') { renderTime(); renderTimeCurves(); }
-  applyTween(main);
+  if (canTween) applyTween(tweenRoot);
   applyAttrs(main);
+  renderedViews[tweenKey] = true;
 }
 function init() {
   document.getElementById('badge-cells').textContent =
-    CELLS.length + ' células · ' +
-    CELLS.reduce(function (s, c) { return s + c.time_s.reps.length; }, 0) + ' medições';
+    CELLS.length + ' cells · ' +
+    CELLS.reduce(function (s, c) { return s + c.time_s.reps.length; }, 0) + ' measurements';
   document.getElementById('badge-date').textContent =
     String(D.generated_at).slice(0, 10);
   initControls();

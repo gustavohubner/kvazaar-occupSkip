@@ -8,7 +8,7 @@
 'use strict';
 
 var D = window.VPCC_DATA;
-if (!D) { document.body.textContent = 'data.js não carregou.'; return; }
+if (!D) { document.body.textContent = 'Could not load data.js.'; return; }
 
 var M = D.meta;
 var ROWS = D.rows;
@@ -31,8 +31,8 @@ var FALLBACK = ['#dc2626', '#ea580c', '#2563eb', '#7c3aed', '#059669',
 
 var RATE_AXES = [
   {id: 'total', key: 'kbps_total', short: 'Total', label: 'Total (.vpcc)'},
-  {id: 'geom', key: 'kbps_gvd_payload', short: 'GVD', label: 'GVD (geometria)'},
-  {id: 'attr', key: 'kbps_avd_payload', short: 'AVD', label: 'AVD (atributo)'}
+  {id: 'geom', key: 'kbps_gvd_payload', short: 'GVD', label: 'GVD (geometry)'},
+  {id: 'attr', key: 'kbps_avd_payload', short: 'AVD', label: 'AVD (attribute)'}
 ];
 var METRICS = [
   {id: 'd1', key: 'd1_psnr', mse: 'd1_mse', label: 'D1', unit: ' dB',
@@ -59,7 +59,7 @@ var state = {
   metric: 'd1', rateAxis: 'total',
   seqs: setOf(SEQS), cfgs: setOf(FORK_CFGS), rates: setOf(RATES),
   labels: true, hidden: {},
-  tab: 'rd', sub: 'agg', bdAgg: 'mean',
+  tab: 'time', sub: 'agg', bdAgg: 'mean',
   aggSort: null, cellSort: {col: 'seq', dir: 1}, cellPage: 0, cellSearch: '',
   timeField: 'wall', timeYMode: 'absolute', timeSeq: 'avg',
   repCfg: FORK_CFGS[0], repSeq: SEQS[0], repRate: RATES[0]
@@ -95,7 +95,7 @@ function esc(s) {
 }
 function fmt(v, nd) {
   if (v === null || v === undefined || isNaN(v) || !isFinite(v)) return '—';
-  return Number(v).toLocaleString('pt-BR', {
+  return Number(v).toLocaleString('en-US', {
     minimumFractionDigits: nd === undefined ? 2 : nd,
     maximumFractionDigits: nd === undefined ? 2 : nd
   });
@@ -224,9 +224,10 @@ var TWEEN_MS = 500;
 var REDUCE_MOTION = window.matchMedia &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var tweenPrev = {}, tweenRuns = {};
-var NUM_RE = /(^|[^A-Za-zÀ-ÿ\d])([-+]?\d{1,3}(?:\.\d{3})+(?:,\d+)?|[-+]?\d+(?:,\d+)?)(?=$|[^A-Za-zÀ-ÿ\d])/;
+var renderedViews = {};
+var NUM_RE = /(^|[^A-Za-zÀ-ÿ\d])([-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?))(?=$|[^A-Za-zÀ-ÿ\d])/;
 
-function parseNum(s) { return Number(s.replace(/\./g, '').replace(',', '.')); }
+function parseNum(s) { return Number(s.replace(/,/g, '')); }
 function tokenParts(text) {
   var re = new RegExp(NUM_RE.source, 'g'), m, out = [];
   while ((m = re.exec(text)) !== null) {
@@ -239,8 +240,8 @@ function tokenParts(text) {
   return out;
 }
 function formatToken(v, sample) {
-  var comma = sample.indexOf(',');
-  var dec = comma < 0 ? 0 : sample.length - comma - 1;
+  var dot = sample.indexOf('.');
+  var dec = dot < 0 ? 0 : sample.length - dot - 1;
   var s = fmt(v, dec);
   if (sample.charAt(0) === '+' && v >= 0 && s.charAt(0) !== '+') s = '+' + s;
   return s;
@@ -710,10 +711,21 @@ function switchTab(tab) {
   render();
 }
 function initControls() {
+  [
+    ['rd-svg', 'Rate-distortion curves'],
+    ['scatter-svg', 'Trade-offs between bitrate, quality, and encoding time'],
+    ['bd-svg', 'BD-rate by configuration'],
+    ['time-svg', 'Encoding time relative to baseline'],
+    ['time-quality-svg', 'Encoding time versus quality'],
+    ['time-bitrate-svg', 'Encoding time versus bitrate'],
+    ['rep-svg', 'Timing across repeated runs']
+  ].forEach(function (item) {
+    document.getElementById(item[0]).setAttribute('aria-label', item[1]);
+  });
   document.getElementById('subtitle').textContent =
-    M.title + ' — ' + SEQS.length + ' sequências × ' + FORK_CFGS.length +
-    ' forks × ' + RATES.length + ' taxas, ' + M.frames + ' quadros';
-  document.getElementById('badge-cells').textContent = ROWS.length + ' células';
+    M.title + ' — ' + SEQS.length + ' sequences × ' + FORK_CFGS.length +
+    ' forks × ' + RATES.length + ' rates, ' + M.frames + ' frames';
+  document.getElementById('badge-cells').textContent = ROWS.length + ' cells';
   document.getElementById('badge-frames').textContent =
     M.frames + ' frames / ' + M.fps + ' fps';
 
@@ -721,7 +733,7 @@ function initControls() {
   makeSeg('seg-rate', RATE_AXES.map(function (a) { return a.id; }), 'rateAxis',
     function (id) { return AXIS_BY_ID[id].short; });
   makeSeg('seg-time-ymode', ['absolute', 'delta'], 'timeYMode', function (v) {
-    return v === 'absolute' ? 'tempo (s)' : 'Δ% vs base';
+    return v === 'absolute' ? 'Time (s)' : 'Δ% vs. baseline';
   });
   makeSeg('seg-time-field', ['wall', 'user'], 'timeField');
 
@@ -806,7 +818,7 @@ function initControls() {
   document.getElementById('about-content').innerHTML = aboutHTML();
   fillRepSelects();
   fillSelect(document.getElementById('time-seq'), ['avg'].concat(SEQS),
-    state.timeSeq, function (v) { return v === 'avg' ? 'média das sequências' : v; });
+    state.timeSeq, function (v) { return v === 'avg' ? 'Average across sequences' : v; });
 }
 
 /* ------------------------------- RD -------------------------------- */
@@ -847,7 +859,7 @@ function rdTooltip(s, p) {
     }
   }
   var s2 = '<div class="tt-title">' + esc(shortCfg(s.cfg)) + '</div>' +
-    'taxa ' + p.rate.toUpperCase() + ' · ' + activeSeqs().length + ' seq<br>' +
+    'Rate ' + p.rate.toUpperCase() + ' · ' + activeSeqs().length + ' sequences<br>' +
     axis().label + ': <b>' + fmt(p.x, 1) + '</b> kbps<br>' +
     metric().label + ': <b>' + fmt(p.y, metric().lower ? 5 : 3) + '</b>' +
     (metric().unit || '') + '<br>';
@@ -898,14 +910,14 @@ function renderRD() {
 
   document.getElementById('rd-hint').textContent =
     met.label + ' × ' + ax.label + ' · ' +
-    activeForks().length + ' configurações · ' +
-    activeSeqs().length + ' sequências · média por SSE/MSE';
+    activeForks().length + ' configurations · ' +
+    activeSeqs().length + ' sequences · average by SSE/MSE';
 
   renderLegend('rd-legend', legendEntries());
 
   if (!series.length) {
     svgText(svg, W / 2, H / 2,
-      'Selecione ao menos uma configuração.', 'axis-label', 'middle');
+      'Select at least one configuration.', 'axis-label', 'middle');
     clear(document.getElementById('rd-points-table'));
     clear(document.getElementById('rd-delta-table'));
     return;
@@ -939,7 +951,7 @@ function renderRD() {
     svgText(svg, m.l - 10, py + 4, fmt(met.lower ? -v : v, met.lower ? 4 : 1),
       'tick-text', 'end');
   });
-  svgText(svg, m.l + pw / 2, H - 16, ax.label + ' (kbps, escala log)',
+  svgText(svg, m.l + pw / 2, H - 16, ax.label + ' (kbps, log scale)',
     'axis-label', 'middle');
   svgText(svg, 18, m.t + ph / 2, met.label + (met.unit || ''), 'axis-label', 'middle')
     .setAttribute('transform', 'rotate(-90 18 ' + (m.t + ph / 2) + ')');
@@ -975,7 +987,7 @@ function renderRDTables(series) {
   var met = metric(), ax = axis(), rates = activeRates();
   var cfgs = series.map(function (s) { return s.cfg; });
   var t1 = document.getElementById('rd-points-table');
-  var h = '<thead><tr><th>taxa</th>' + cfgs.map(function (c) {
+  var h = '<thead><tr><th>Rate</th>' + cfgs.map(function (c) {
     return '<th class="num">' + esc(shortCfg(c)) + '</th>'; }).join('') +
     '</tr></thead><tbody>';
   rates.forEach(function (r) {
@@ -991,7 +1003,7 @@ function renderRDTables(series) {
   var forks = series.filter(function (s) { return !s.base; })
     .map(function (s) { return s.cfg; });
   var t2 = document.getElementById('rd-delta-table');
-  var h2 = '<thead><tr><th>taxa</th>' + forks.map(function (c) {
+  var h2 = '<thead><tr><th>Rate</th>' + forks.map(function (c) {
     return '<th class="num">' + esc(shortCfg(c)) + '</th>'; }).join('') +
     '</tr></thead><tbody>';
   rates.forEach(function (r) {
@@ -1020,7 +1032,7 @@ var OV_COLS = [
   {key: 'u', label: 'Δ U dB', good: 'high', digits: 3},
   {key: 'v', label: 'Δ V dB', good: 'high', digits: 3},
   {key: 'pcqm', label: 'Δ PCQM', good: 'low', digits: 5},
-  {key: 'gain', label: 'ganho tempo %', good: 'high', digits: 1}
+  {key: 'gain', label: 'Time gain %', good: 'high', digits: 1}
 ];
 function ovValue(a, col) {
   if (col.key === 'dBits') return a.dBits;
@@ -1040,10 +1052,10 @@ function renderOverview() {
   var table = document.getElementById('heat-table');
   clear(table);
   if (!data.length) {
-    table.innerHTML = '<tbody><tr><td>Selecione ao menos uma configuração.</td></tr></tbody>';
+    table.innerHTML = '<tbody><tr><td>Select at least one configuration.</td></tr></tbody>';
     clear(document.getElementById('scatter-svg'));
     document.getElementById('overview-notes').textContent =
-      'Selecione ao menos uma configuração.';
+      'Select at least one configuration.';
     return;
   }
   var maxAbs = {};
@@ -1054,7 +1066,7 @@ function renderOverview() {
       if (isFinite(v)) maxAbs[col.key] = Math.max(maxAbs[col.key], Math.abs(v));
     });
   });
-  var h = '<thead><tr><th>configuração</th><th>célula</th>' +
+  var h = '<thead><tr><th>Configuration</th><th>Cell</th>' +
     OV_COLS.map(function (c) { return '<th class="num">' + c.label + '</th>'; })
       .join('') + '</tr></thead><tbody>';
   data.forEach(function (d) {
@@ -1074,7 +1086,7 @@ function renderOverview() {
       td.onclick = function () { switchTab('rd'); };
     });
 
-  // Mapa de compensações: Δbits × Δqualidade da métrica ativa.
+  // Trade-off map: Δbits × active metric quality.
   var met = metric();
   var svg = document.getElementById('scatter-svg');
   clear(svg);
@@ -1085,7 +1097,7 @@ function renderOverview() {
       q: q, gain: d.a.gain};
   }).filter(function (p) { return isFinite(p.x) && isFinite(p.y); });
   if (!pts.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para os filtros atuais.',
+    svgText(svg, W / 2, H / 2, 'No data for the current filters.',
       'axis-label', 'middle');
   } else {
     var dx = domain(pts.map(function (p) { return p.x; }).concat([0]));
@@ -1108,7 +1120,7 @@ function renderOverview() {
     el('line', {x1: m.l, x2: W - m.r, y1: sy(0), y2: sy(0), 'class': 'zero'}, svg);
     svgText(svg, (m.l + W - m.r) / 2, H - 16, 'Δ bits (%)', 'axis-label', 'middle');
     svgText(svg, 16, (m.t + H - m.b) / 2,
-      'Δ ' + met.label + (met.unit || '') + ' contra o baseline',
+      'Δ ' + met.label + (met.unit || '') + ' vs. baseline',
       'axis-label', 'middle')
       .setAttribute('transform', 'rotate(-90 16 ' + (m.t + H - m.b) / 2 + ')');
     var placed = [];
@@ -1119,7 +1131,7 @@ function renderOverview() {
       bindTip(c, '<div class="tt-title">' + esc(shortCfg(p.cfg)) + '</div>' +
         'Δbits: <b>' + pct(p.x, 2) + '</b><br>' +
         'Δ' + met.label + ': <b>' + signed(p.q, met.lower ? 5 : 3) + '</b><br>' +
-        'ganho de tempo: <b>' + pct(p.gain, 1) + '</b>');
+        'Time gain: <b>' + pct(p.gain, 1) + '</b>');
       var lx = sx(p.x) + 11, ly = sy(p.y) - 2;
       for (var k = 0; k < 6; k++) {
         var clash = placed.some(function (q) {
@@ -1130,18 +1142,18 @@ function renderOverview() {
       }
       placed.push({x: lx, y: ly});
       svgText(svg, lx, ly, shortCfg(p.cfg), 'series-label');
-      svgText(svg, lx, ly + 11, pct(p.gain, 1) + ' tempo', 'tick-text');
+      svgText(svg, lx, ly + 11, pct(p.gain, 1) + ' time gain', 'tick-text');
     });
   }
   document.getElementById('scatter-hint').textContent =
-    'X = Δbits% (negativo = menos bits). Y = Δ' + met.label +
-    (met.lower ? ' (invertido: para cima = melhor)' : '') +
-    '. A cor identifica a configuração; o rótulo traz o ganho de tempo (wall).';
+    'X = Δbits% (negative = fewer bits). Y = Δ' + met.label +
+    (met.lower ? ' (inverted: higher is better)' : '') +
+    '. Color identifies the configuration; the label shows wall-time gain.';
 
   var notes = document.getElementById('overview-notes');
   clear(notes);
   var valid = data.filter(function (d) { return isFinite(ovValue(d.a, OV_COLS[0])); });
-  if (!valid.length) { notes.textContent = 'Sem dados para os filtros atuais.'; return; }
+  if (!valid.length) { notes.textContent = 'No data for the current filters.'; return; }
   function best(fn) {
     return valid.slice().sort(fn)[0];
   }
@@ -1151,10 +1163,10 @@ function renderOverview() {
     return (b.a.dq[met.id] - a.a.dq[met.id]) * (met.lower ? -1 : 1);
   });
   [
-    ['Menos bits', cheapest.cfg, pct(cheapest.a.dBits, 2)],
-    ['Melhor ' + met.label, bestQ.cfg,
+    ['Fewest bits', cheapest.cfg, pct(cheapest.a.dBits, 2)],
+    ['Best ' + met.label, bestQ.cfg,
       signed(bestQ.a.dq[met.id], met.lower ? 5 : 3) + (met.unit || '')],
-    ['Maior ganho de tempo', fastest.cfg, pct(fastest.a.gain, 1)]
+    ['Highest time gain', fastest.cfg, pct(fastest.a.gain, 1)]
   ].forEach(function (n) {
     var d = document.createElement('div');
     d.innerHTML = n[0] + ': <b>' + esc(shortCfg(n[1])) + '</b> — ' + esc(n[2]) +
@@ -1165,23 +1177,23 @@ function renderOverview() {
 
 /* ------------------------------- BD -------------------------------- */
 function bdGroups() {
-  return state.bdAgg === 'mean' ? ['média'] : activeSeqs();
+  return state.bdAgg === 'mean' ? ['Average'] : activeSeqs();
 }
 function bdValue(cfg, group) {
-  var seqs = group === 'média' ? activeSeqs() : [group];
+  var seqs = group === 'Average' ? activeSeqs() : [group];
   return bdOf(cfg, seqs, metric(), axis());
 }
 function renderBD() {
   var met = metric(), ax = axis();
   document.getElementById('bd-hint').textContent =
-    'PCHIP cúbico monotônico + Simpson com 1000 intervalos, sobre o domínio de ' +
-    'qualidade sobreposto. Cada fork é comparado ao seu baseline pareado, ' +
-    'sempre com as 5 taxas.';
+    'Monotonic cubic PCHIP + Simpson with 1,000 intervals over the overlapping ' +
+    'quality domain. Each fork is compared with its paired baseline, ' +
+    'always using all five rates.';
   document.getElementById('bd-title').textContent =
-    'BD ' + met.label + ' — taxa ' + ax.label;
+    'BD ' + met.label + ' — ' + ax.label + ' rate';
   document.getElementById('bd-note').textContent =
-    'BD-rate negativo = menos bits para a mesma qualidade. ' +
-    'A coluna "célula" indica o par velocidade/modo de cada configuração.';
+    'Negative BD-rate = fewer bits at the same quality. ' +
+    'The "Cell" column shows each configuration\'s speed/mode pair.';
 
   var forks = activeForks();
   var groups = bdGroups();
@@ -1201,8 +1213,8 @@ function renderBD() {
     r.vals.forEach(function (v) { if (isFinite(v)) vals.push(v); });
   });
   if (!vals.length) {
-    svgText(svg, W / 2, H / 2, 'Sem pares suficientes para calcular BD com os ' +
-      'filtros atuais.', 'axis-label', 'middle');
+    svgText(svg, W / 2, H / 2, 'Not enough pairs to calculate BD with the ' +
+      'current filters.', 'axis-label', 'middle');
   } else {
     var vmin = Math.min(0, Math.min.apply(null, vals));
     var vmax = Math.max(0, Math.max.apply(null, vals));
@@ -1218,7 +1230,7 @@ function renderBD() {
     });
     el('line', {x1: X(0), x2: X(0), y1: mt - 14, y2: H - mb, 'class': 'zero'}, svg);
     svgText(svg, W / 2, H - 10,
-      'BD-rate (%) — negativo = menos bits para a mesma qualidade',
+      'BD-rate (%) — negative = fewer bits at the same quality',
       'axis-label', 'middle');
 
     rows.forEach(function (r, i) {
@@ -1244,7 +1256,7 @@ function renderBD() {
             y + h / 2 + 4, signed(v, 2) + '%', 'tick-text',
             v <= 0 ? 'end' : 'start');
         } else {
-          svgText(svg, X(0) + 8, y + h / 2 + 4, 'sem BD', 'tick-text', 'start');
+          svgText(svg, X(0) + 8, y + h / 2 + 4, 'no BD', 'tick-text', 'start');
         }
       } else {
         var h2 = 11, gap = 4;
@@ -1273,7 +1285,7 @@ function renderBD() {
 function renderBDTables(rows, groups) {
   var met = metric(), ax = axis();
   var t = document.getElementById('bd-table');
-  var h = '<thead><tr><th>configuração</th><th>célula</th>' +
+  var h = '<thead><tr><th>Configuration</th><th>Cell</th>' +
     groups.map(function (g) {
       return '<th class="num">BD ' + esc(g) + '</th>'; }).join('') +
     '</tr></thead><tbody>';
@@ -1295,7 +1307,7 @@ function renderBDTables(rows, groups) {
     {ax: 'total', met: 'pcqm'}
   ];
   var t2 = document.getElementById('bd-all-table');
-  var h2 = '<thead><tr><th>configuração</th>' + combos.map(function (c) {
+  var h2 = '<thead><tr><th>Configuration</th>' + combos.map(function (c) {
     return '<th class="num">' + AXIS_BY_ID[c.ax].short + '/' +
       METRIC_BY_ID[c.met].label + '</th>'; }).join('') + '</tr></thead><tbody>';
   activeForks().forEach(function (f) {
@@ -1341,12 +1353,12 @@ function deltaClass(v, goodPositive) {
   return ((v > 0) === goodPositive) ? 'good' : 'bad';
 }
 var AGG_COLS = [
-  {key: 'cfg', label: 'configuração'}, {key: 'ref', label: 'baseline'},
+  {key: 'cfg', label: 'Configuration'}, {key: 'ref', label: 'Baseline'},
   {key: 'n', label: 'n'}, {key: 'kbps', label: 'kbps'},
   {key: 'dBits', label: 'Δbits %'}, {key: 'd1', label: 'ΔD1 dB'},
   {key: 'd2', label: 'ΔD2 dB'}, {key: 'y', label: 'ΔY dB'},
   {key: 'u', label: 'ΔU dB'}, {key: 'v', label: 'ΔV dB'},
-  {key: 'pcqm', label: 'ΔPCQM'}, {key: 'gain', label: 'ganho tempo %'},
+  {key: 'pcqm', label: 'ΔPCQM'}, {key: 'gain', label: 'Time gain %'},
   {key: 'bd', label: 'BD %'}
 ];
 var AGG_GET = {
@@ -1375,7 +1387,7 @@ function renderAggTable() {
     state.aggSort = s; render();
   });
   document.getElementById('agg-hint').textContent =
-    'Δ contra o baseline pareado · ganho de tempo por wall · BD ' +
+    'Δ vs. paired baseline · wall-time gain · BD ' +
     metric().label + ' / ' + axis().label;
   sortRows(aggRows(), state.aggSort, AGG_GET).forEach(function (a) {
     var base = a.cfg.indexOf('baseline_') === 0;
@@ -1408,12 +1420,12 @@ function renderAggTable() {
   });
 }
 var CELL_COLS = [
-  {key: 'config', label: 'configuração'}, {key: 'seq', label: 'seq'},
-  {key: 'rate', label: 'taxa'}, {key: 'kbps', label: 'kbps'},
+  {key: 'config', label: 'Configuration'}, {key: 'seq', label: 'Sequence'},
+  {key: 'rate', label: 'Rate'}, {key: 'kbps', label: 'kbps'},
   {key: 'd1', label: 'D1'}, {key: 'd2', label: 'D2'},
   {key: 'y', label: 'Y'}, {key: 'u', label: 'U'}, {key: 'v', label: 'V'},
-  {key: 'pcqm', label: 'PCQM'}, {key: 'gain', label: 'ganho tempo %'},
-  {key: 'dbits', label: 'Δbits %'}, {key: 'dq', label: 'Δ' + 'qualidade'}
+  {key: 'pcqm', label: 'PCQM'}, {key: 'gain', label: 'Time gain %'},
+  {key: 'dbits', label: 'Δbits %'}, {key: 'dq', label: 'Δ' + 'quality'}
 ];
 function cellRows() {
   var q = state.cellSearch;
@@ -1490,7 +1502,7 @@ function renderCellsTable() {
     body.appendChild(tr);
   });
   document.getElementById('cells-page-info').textContent =
-    rows.length + ' linhas · página ' + (state.cellPage + 1) + '/' + pages;
+    rows.length + ' rows · page ' + (state.cellPage + 1) + '/' + pages;
 }
 function downloadCSV(name, header, rows) {
   var q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
@@ -1510,7 +1522,7 @@ function exportCells() {
   });
   downloadCSV('celulas_vpcc.csv', ['config', 'seq', 'taxa', 'kbps_' +
     axis().id, 'd1_db', 'd2_db', 'y_db', 'u_db', 'v_db', 'pcqm',
-    'ganho_tempo_pct', 'delta_bits_pct', 'delta_' + met.id], rows);
+    'time_gain_pct', 'delta_bits_pct', 'delta_' + met.id], rows);
 }
 function exportAgg() {
   var met = metric();
@@ -1520,7 +1532,7 @@ function exportAgg() {
   });
   downloadCSV('agregados_vpcc.csv', ['config', 'baseline', 'n', 'kbps_' +
     axis().id, 'delta_bits_pct', 'delta_d1_db', 'delta_d2_db', 'delta_y_db',
-    'delta_u_db', 'delta_v_db', 'delta_pcqm', 'ganho_tempo_pct',
+    'delta_u_db', 'delta_v_db', 'delta_pcqm', 'time_gain_pct',
     'bd_' + met.id + '_' + axis().id], rows);
 }
 function exportBD() {
@@ -1571,7 +1583,7 @@ function renderTimeBars() {
   });
   el('line', {x1: X(0), x2: X(0), y1: m.t - 14, y2: H - m.b, 'class': 'zero'}, svg);
   svgText(svg, (m.l + W - m.r) / 2, H - 12,
-    'Δ tempo contra base (%)',
+    'Δ time vs. baseline (%)',
     'axis-label', 'middle');
   var lx = W - m.r - 150;
   el('rect', {x: lx, y: m.t - 30, width: 14, height: 10, rx: 2,
@@ -1581,7 +1593,7 @@ function renderTimeBars() {
     fill: '#475467', 'fill-opacity': .45}, svg);
   svgText(svg, lx + 94, m.t - 21, 'user', 'tick-text');
   if (!rows.length) {
-    svgText(svg, W / 2, H / 2, 'Selecione ao menos uma configuração.',
+    svgText(svg, W / 2, H / 2, 'Select at least one configuration.',
       'axis-label', 'middle');
     return;
   }
@@ -1603,18 +1615,18 @@ function renderTimeBars() {
       }, svg);
       rect.style.cursor = 'pointer';
       bindTip(rect, '<div class="tt-title">' + esc(shortCfg(a.cfg)) + '</div>' +
-        'Δ tempo ' + b[0] + ': <b>' + signed(v, 2) + '%</b>' +
-        (v < lo || v > hi ? ' (fora da escala)' : '') + '<br>' +
-        'wall médio: ' + fmt(a.wall, 2) + ' s · user médio: ' +
+        'Δ ' + b[0] + ' time: <b>' + signed(v, 2) + '%</b>' +
+        (v < lo || v > hi ? ' (outside scale)' : '') + '<br>' +
+        'Mean wall: ' + fmt(a.wall, 2) + ' s · mean user: ' +
         fmt(a.user, 2) + ' s');
       svgText(svg, v <= 0 ? Math.min(xa, xb) - 6 : Math.max(xa, xb) + 6,
         y + h - 2, signed(v, 1) + '%', 'tick-text', v <= 0 ? 'end' : 'start');
     });
   });
   document.getElementById('time-hint').textContent =
-    activeSeqs().length + ' sequências · ' + activeRates().length +
-    ' taxas · ' + activeForks().length + ' configurações · escala fixa (' +
-    fmt(TIME_DOMAIN[0], 0) + '% a ' + (TIME_DOMAIN[1] > 0 ? '+' : '') +
+    activeSeqs().length + ' sequences · ' + activeRates().length +
+    ' rates · ' + activeForks().length + ' configurations · fixed scale (' +
+    fmt(TIME_DOMAIN[0], 0) + '% to ' + (TIME_DOMAIN[1] > 0 ? '+' : '') +
     fmt(TIME_DOMAIN[1], 0) + '%)';
 }
 
@@ -1659,7 +1671,7 @@ function drawTimeCurve(svgId, series, xmode, sharedY) {
   var W = 620, H = 420, m = {l: 70, r: 20, t: 22, b: 60};
   var pw = W - m.l - m.r, ph = H - m.t - m.b;
   if (!series.length) {
-    svgText(svg, W / 2, H / 2, 'Sem dados para os filtros atuais.',
+    svgText(svg, W / 2, H / 2, 'No data for the current filters.',
       'axis-label', 'middle');
     return;
   }
@@ -1702,7 +1714,7 @@ function drawTimeCurve(svgId, series, xmode, sharedY) {
     xmode === 'quality' ? metric().label + (metric().unit || '') :
       axis().label + ' (kbps)', 'axis-label', 'middle');
   svgText(svg, 15, m.t + ph / 2, state.timeYMode === 'delta' ?
-    'Δ tempo ' + state.timeField + ' contra base (%)' : 'Tempo ' +
+    'Δ ' + state.timeField + ' time vs. baseline (%)' : 'Time ' +
       state.timeField + ' (s)',
     'axis-label', 'middle')
     .setAttribute('transform', 'rotate(-90 15 ' + (m.t + ph / 2) + ')');
@@ -1723,13 +1735,13 @@ function drawTimeCurve(svgId, series, xmode, sharedY) {
         color(s.cfg), !s.base, svgId + '|pt|' + s.cfg + '|' + p.rate, svg);
       dot.style.cursor = 'pointer';
       bindTip(dot, '<div class="tt-title">' + esc(shortCfg(s.cfg)) + '</div>' +
-        'taxa ' + p.rate.toUpperCase() + ' · ' +
-        (state.timeSeq === 'avg' ? activeSeqs().length + ' seq (média)' :
+        'Rate ' + p.rate.toUpperCase() + ' · ' +
+        (state.timeSeq === 'avg' ? activeSeqs().length + ' sequences (average)' :
           state.timeSeq) + '<br>' +
         metric().label + ': <b>' + fmt(p.x, metric().lower ? 5 : 3) + '</b><br>' +
-        'tempo ' + state.timeField + ': <b>' + fmt(p.t, 2) + '</b> s' +
-        (isFinite(p.tb) ? ' (base ' + fmt(p.tb, 2) + ' s)' : '') + '<br>' +
-        'ganho: <b>' + (isFinite(p.tb) && p.tb ?
+        state.timeField + ' time: <b>' + fmt(p.t, 2) + '</b> s' +
+        (isFinite(p.tb) ? ' (baseline ' + fmt(p.tb, 2) + ' s)' : '') + '<br>' +
+        'Gain: <b>' + (isFinite(p.tb) && p.tb ?
           signed(100 * (1 - p.t / p.tb), 1) + '%' : '—') + '</b>');
     });
   });
@@ -1752,11 +1764,11 @@ function renderTimeCurves() {
   drawTimeCurve('time-bitrate-svg', sb, 'bitrate', sharedY);
   renderLegend('time-legend', legendEntriesOf(activeForks()));
   document.getElementById('time-curve-hint').textContent =
-    activeForks().length + ' configurações ativas · ' +
+    activeForks().length + ' active configurations · ' +
     (state.timeSeq === 'avg' ?
-      'média de ' + activeSeqs().length + ' sequências' : state.timeSeq) +
-    ' · tempo ' + state.timeField + ' · eixo Y compartilhado (' +
-    (state.timeYMode === 'delta' ? 'Δ% contra o baseline' : 'segundos') + ')';
+      'average across ' + activeSeqs().length + ' sequences' : state.timeSeq) +
+    ' · ' + state.timeField + ' time · shared Y-axis (' +
+    (state.timeYMode === 'delta' ? 'Δ% vs. baseline' : 'seconds') + ')';
 }
 function renderReps() {
   var box = document.getElementById('rep-svg');
@@ -1765,7 +1777,7 @@ function renderReps() {
   clear(stats);
   var reps = repsOf(state.repCfg, state.repSeq, state.repRate);
   if (!reps.length) {
-    svgText(box, 280, 140, 'Sem repetições para esta célula.', 'axis-label',
+    svgText(box, 280, 140, 'No runs for this cell.', 'axis-label',
       'middle');
     return;
   }
@@ -1789,11 +1801,11 @@ function renderReps() {
   el('line', {x1: m.l, x2: m.l, y1: m.t, y2: H - m.b, 'class': 'axis'}, box);
   var l1 = el('line', {x1: m.l, x2: W - m.r, y1: Y(med), y2: Y(med),
     stroke: '#2563eb', 'stroke-width': 2, 'data-anim-key': 'rep|median'}, box);
-  bindTip(l1, 'mediana: <b>' + fmt(med, 3) + ' s</b>');
+  bindTip(l1, 'Median: <b>' + fmt(med, 3) + ' s</b>');
   var l2 = el('line', {x1: m.l, x2: W - m.r, y1: Y(mn), y2: Y(mn),
     stroke: '#d97706', 'stroke-width': 1.5, 'stroke-dasharray': '5 4',
     'data-anim-key': 'rep|mean'}, box);
-  bindTip(l2, 'média: <b>' + fmt(mn, 3) + ' s</b>');
+  bindTip(l2, 'Mean: <b>' + fmt(mn, 3) + ' s</b>');
   reps.forEach(function (r, i) {
     var dot = markerNode('circle', X(i), Y(Number(r[field])), 5,
       color(state.repCfg), true, 'rep|pt|' + i, box);
@@ -1801,19 +1813,19 @@ function renderReps() {
       ' s</b> (' + field + ', ' + r.node + ')');
   });
   svgText(box, (m.l + W - m.r) / 2, H - 10,
-    'repetição (10 encodes byte-idênticos)', 'axis-label', 'middle');
+    'Run (10 byte-identical encodes)', 'axis-label', 'middle');
   svgText(box, 10, (m.t + H - m.b) / 2, field + ' (s)', 'axis-label', 'middle')
     .setAttribute('transform', 'rotate(-90 10 ' + (m.t + H - m.b) / 2 + ')');
 
   [
-    ['configuração', shortCfg(state.repCfg)],
-    ['sequência · taxa', state.repSeq + ' · ' + state.repRate.toUpperCase()],
-    ['campo', field],
-    ['mediana', fmt(med, 3) + ' s'],
-    ['média', fmt(mn, 3) + ' s'],
-    ['mín / máx', fmt(Math.min.apply(null, vals), 3) + ' / ' +
+    ['Configuration', shortCfg(state.repCfg)],
+    ['Sequence · rate', state.repSeq + ' · ' + state.repRate.toUpperCase()],
+    ['Field', field],
+    ['Median', fmt(med, 3) + ' s'],
+    ['Mean', fmt(mn, 3) + ' s'],
+    ['Min / max', fmt(Math.min.apply(null, vals), 3) + ' / ' +
       fmt(Math.max.apply(null, vals), 3) + ' s'],
-    ['desvio', fmt(stdev(vals), 3) + ' s'],
+    ['Std. dev.', fmt(stdev(vals), 3) + ' s'],
     ['CV', fmt(100 * stdev(vals) / mn, 2) + '%']
   ].forEach(function (kv) {
     stats.innerHTML += '<tr><td>' + esc(kv[0]) + '</td><td class="num">' +
@@ -1824,51 +1836,56 @@ function renderReps() {
 /* ------------------------------ sobre ------------------------------- */
 function aboutHTML() {
   var s = '';
-  s += '<p><b>Campanha.</b> ' + esc(M.campaign_encode) + ' (encode) e ' +
-    esc(M.campaign_quality) + ' (qualidade), tag <code>' + esc(M.tag) +
-    '</code>. ' + M.frames + ' quadros por sequência a ' + M.fps +
-    ' fps, 5 sequências, 9 configurações (4 baselines + 5 forks), 5 taxas ' +
-    '(R1 ' + M.rateLabels.R1 + ' … R5 ' + M.rateLabels.R5 + '), voxel ' +
+  s += '<p><b>Campaign.</b> ' + esc(M.campaign_encode) + ' (encoding) and ' +
+    esc(M.campaign_quality) + ' (quality), tag <code>' + esc(M.tag) +
+    '</code>. ' + M.frames + ' frames per sequence at ' + M.fps +
+    ' fps, 5 sequences, 9 configurations (4 baselines + 5 forks), 5 rates ' +
+    '(R1 ' + M.rateLabels.R1 + ' … R5 ' + M.rateLabels.R5 + '), voxel size ' +
     M.resolution + '.</p>';
-  s += '<p><b>Baseline.</b> Cada fork é comparado ao seu baseline pareado: ' +
+  s += '<p><b>Baseline.</b> Each fork is compared with its paired baseline: ' +
     'final_slow_ra → baseline_slow_ra; final_slow_ai → baseline_slow_ai; ' +
-    'final_fast_ra_d1qp25 e final_fast_ra_skip → baseline_fast_ra; ' +
+    'final_fast_ra_d1qp25 and final_fast_ra_skip → baseline_fast_ra; ' +
     'final_fast_ai → baseline_fast_ai.</p>';
-  s += '<p><b>Qualidade.</b> D1 = MSE ponto-a-ponto (decodificado → original); ' +
-    'D2 = MSE ponto-a-plano; ambos com normais reais e PSNR = ' +
-    '10·log10(3·1023²/MSE). Y/U/V = PSNR de cor com pico 1,0. PCQM = ' +
-    'preditor de qualidade perceptual (menor é melhor). A agregação entre ' +
-    'sequências é feita por energia de erro (MSE médio), nunca por média de dB.</p>';
-  s += '<p><b>Eixos de taxa.</b> Total = <code>.vpcc</code> inteiro; GVD = ' +
-    'payload de geometria; AVD = payload de atributo. GVD só aceita D1/D2, ' +
-    'AVD só aceita Y/U/V e o total aceita todas as métricas — o seletor de ' +
-    'qualidade é filtrado automaticamente pelo eixo. O OVD não é eixo de BD ' +
-    '(é igual em todos os encodes), mas entra no total.</p>';
-  s += '<p><b>BD-rate.</b> PCHIP cúbico monotônico (tangentes harmônicas) + ' +
-    'Simpson com 1000 intervalos, sobre a interseção dos domínios de ' +
-    'qualidade. Usa sempre as 5 taxas das sequências ativas. Negativo = o fork ' +
-    'gasta menos bits para a mesma qualidade.</p>';
-  s += '<p><b>Tempo.</b> 10 repetições por célula; os bitstreams são ' +
-    'byte-idênticos e só o tempo varia. <b>ganho</b> = 100 × (1 − tempo do ' +
-    'fork / tempo do baseline), com tempo <b>wall</b> por padrão; <b>user</b> ' +
-    'é o CPU somado nas threads.</p>';
-  s += '<p><b>Dados.</b> <code>' + esc(M.source) + '/bd_inputs.csv</code> ' +
-    '(225 células) e <code>raw/*_encodings.csv</code> (2.250 medições). ' +
-    'Gerado por <code>make_data.py</code>.</p>';
+  s += '<p><b>Quality.</b> D1 = point-to-point MSE (decoded → original); ' +
+    'D2 = point-to-plane MSE; both use ground-truth normals and ' +
+    'PSNR = 10·log10(3·1023²/MSE). Y/U/V are color PSNR with peak 1.0. ' +
+    'PCQM is a perceptual quality metric (lower is better). Across sequences, ' +
+    'quality is aggregated by error energy (mean MSE), never by averaging dB.</p>';
+  s += '<p><b>Rate axes.</b> Total is the complete <code>.vpcc</code> file; ' +
+    'GVD is the geometry payload; AVD is the attribute payload. GVD supports ' +
+    'D1/D2, AVD supports Y/U/V, and Total supports all metrics—the quality ' +
+    'selector is automatically filtered by the selected axis. OVD is not a ' +
+    'BD-rate axis (it is identical across encodes), but is included in Total.</p>';
+  s += '<p><b>BD-rate.</b> Monotonic cubic PCHIP (harmonic tangents) plus ' +
+    'Simpson integration with 1,000 intervals over the intersection of the ' +
+    'quality domains. All five rates are used for each active sequence. ' +
+    'Negative = the fork uses fewer bits for the same quality.</p>';
+  s += '<p><b>Time.</b> 10 runs per cell; bitstreams are byte-identical and ' +
+    'only timing varies. <b>Gain</b> = 100 × (1 − fork time / baseline time), ' +
+    'using <b>wall</b> time by default; <b>user</b> is CPU time summed across ' +
+    'threads.</p>';
+  s += '<p><b>Data.</b> <code>' + esc(M.source) + '/bd_inputs.csv</code> ' +
+    '(225 cells) and <code>raw/*_encodings.csv</code> (2,250 measurements). ' +
+    'Generated by <code>make_data.py</code>.</p>';
   return s;
 }
 
 /* ------------------------------ render ------------------------------ */
 function render() {
   var main = document.querySelector('main');
-  captureTween(main);
+  var tweenKey = state.tab === 'tables' ? state.tab + ':' + state.sub : state.tab;
+  var tweenRoot = state.tab === 'tables' ?
+    document.getElementById('sub-' + state.sub) :
+    document.getElementById('panel-' + state.tab);
+  var canTween = renderedViews[tweenKey];
+  if (canTween) captureTween(tweenRoot);
   captureAttrs(main);
   var met = metric();
   document.getElementById('subtitle').textContent =
     met.label + ' · ' + axis().short + ' · ' +
-    activeSeqs().length + '/' + SEQS.length + ' sequências · ' +
-    activeRates().length + '/' + RATES.length + ' taxas · ' +
-    activeForks().length + '/' + FORK_CFGS.length + ' configurações';
+    activeSeqs().length + '/' + SEQS.length + ' sequences · ' +
+    activeRates().length + '/' + RATES.length + ' rates · ' +
+    activeForks().length + '/' + FORK_CFGS.length + ' configurations';
   if (state.tab === 'rd') renderRD();
   if (state.tab === 'overview') renderOverview();
   if (state.tab === 'bd') renderBD();
@@ -1886,8 +1903,9 @@ function render() {
     renderTimeCurves();
     renderReps();
   }
-  applyTween(main);
+  if (canTween) applyTween(tweenRoot);
   applyAttrs(main);
+  renderedViews[tweenKey] = true;
 }
 function init() {
   initControls();
